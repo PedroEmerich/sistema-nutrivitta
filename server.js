@@ -8,7 +8,7 @@ const NV = require("./js/logic.js");
 const PORT = +process.env.PORT || 3000;
 const PUB = __dirname;
 // só serve arquivos do site (nada de data/, .git, server.js)
-const ALLOWED = /^\/(index|mesa|cozinha|caixa|gestao)\.html$|^\/(js|css|img)\/[\w.-]+$/;
+const ALLOWED = /^\/(index|demo|mesa|cozinha|caixa|gestao)\.html$|^\/(js|css|img)\/[\w.-]+$/;
 const DB = path.join(__dirname, "data", "db.json");
 
 let state;

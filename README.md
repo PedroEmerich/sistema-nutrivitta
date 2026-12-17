@@ -3,6 +3,18 @@
 Sistema de pedidos por **tablet na mesa** para o restaurante Nutrivitta (Mogi das Cruzes).
 O cardápio completo (comidas, sucos, drinks e vinhos) veio dos PDFs do restaurante.
 
+## ▶ Apresentação (sem instalar nada)
+
+**https://pedroemerich.github.io/sistema-nutrivitta/demo.html**
+
+As 4 telas aparecem juntas e conversam entre si. Pedido feito no tablet aparece na cozinha e no caixa na hora.
+- **🧭 Roteiro:** 7 passos guiados. Cada passo tem um botão que faz a ação sozinho.
+- **👥 Clientes simulados:** mesas chegam, pedem, pedem sobremesa, chamam garçom, pedem conta.
+- **🧑‍🍳 Equipe simulada:** cozinha começa e termina pratos, garçom entrega, caixa fecha contas.
+- **⤢** amplia uma tela. **↗** abre a tela sozinha em outra aba. **↺ Recomeçar** volta ao início.
+
+Funciona em notebook, tablet ou celular. Os dados ficam no próprio navegador.
+
 ## Telas
 
 | Tela | Endereço | Para quem |

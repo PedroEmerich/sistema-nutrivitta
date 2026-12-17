@@ -263,6 +263,7 @@ Store.subscribe((s) => {
     prevStatus[o.id] = o.status;
   }
   if (hadOrders === null) { if (!mine.length) splash.classList.remove("hidden"); }
+  else if (!hadOrders && mine.length) splash.classList.add("hidden");
   else if (hadOrders && !mine.length) {
     $$(".drawer-wrap,.backdrop").forEach((d) => d.remove());
     splash.querySelector(".welcome").textContent = "Obrigado pela visita! 💚";

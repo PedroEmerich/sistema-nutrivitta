@@ -199,7 +199,7 @@ body.kds { background: #14180e; color: #f4f1ea; }
 .kds-col.c-preparo > h2 { background: var(--yellow); color: #231a00; }
 .kds-col.c-pronto > h2 { background: var(--ok); }
 .kds-list { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
-.ticket { background: #f7f4ec; color: #1b1f12; border-radius: 16px; overflow: hidden; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.ticket { flex: none; background: #f7f4ec; color: #1b1f12; border-radius: 16px; overflow: hidden; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 .ticket.fresh { animation: flash 1s infinite alternate; }
 @keyframes flash { to { box-shadow: 0 0 0 5px #ff6b4a, 0 6px 18px rgba(0,0,0,.35); } }
 .t-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #e9e3d4; }

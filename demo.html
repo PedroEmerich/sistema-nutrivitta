@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nutrivitta · Apresentação</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  body { background: #20290f; color: #fff; display: flex; flex-direction: column; }
+  .d-top { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--green-d); flex-wrap: wrap; }
+  .d-top .brand { display: flex; align-items: center; gap: 8px; font-size: 1.15rem; margin-right: 6px; }
+  .d-top .brand .logo-mark { font-size: 28px; }
+  .d-top .brand small { display: block; font-size: .62rem; opacity: .75; letter-spacing: .08em; }
+  .d-btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 999px; background: rgba(255,255,255,.1); color: #fff; font-weight: 700; font-size: .85rem; min-height: 40px; }
+  .d-btn.on { background: var(--gold); }
+  .d-btn.go { background: #fff; color: var(--green); }
+  .d-sep { width: 1px; height: 26px; background: rgba(255,255,255,.2); }
+  .d-top select { background: rgba(255,255,255,.1); color: #fff; border: 0; border-radius: 999px; padding: 9px 12px; font-weight: 700; }
+  .d-top select option { color: #000; }
+  .grow { flex: 1; }
+
+  .tour { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--paper); color: var(--ink); border-bottom: 1px solid var(--line); }
+  .tour .n { background: var(--green); color: #fff; border-radius: 999px; min-width: 34px; height: 34px; display: grid; place-items: center; font-weight: 800; flex: none; }
+  .tour .txt { flex: 1; font-size: .92rem; line-height: 1.35; }
+  .tour .txt b { display: block; font-size: 1rem; }
+  .tour .ctl { display: flex; gap: 6px; flex: none; }
+  .tour .ctl .btn { min-height: 38px; padding: .4em .9em; font-size: .85rem; }
+
+  .stage { flex: 1; min-height: 0; display: grid; gap: 10px; padding: 10px; }
+  .stage.grid { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .stage.single { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  .stage.single .pane:not(.focus) { display: none; }
+  .pane { position: relative; background: #111; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; transition: box-shadow .3s; }
+  .pane.focus { box-shadow: 0 0 0 3px var(--gold); }
+  .pane-h { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #2b3720; font-size: .8rem; font-weight: 700; flex: none; }
+  .pane-h .e { font-size: 1.05rem; }
+  .pane-h .grow { flex: 1; }
+  .pane-h button { color: #fff; opacity: .8; font-size: .75rem; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.08); }
+  .pane-h a { color: #fff; opacity: .8; font-size: .75rem; text-decoration: none; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.08); }
+  .viewport { flex: 1; position: relative; overflow: hidden; background: var(--cream); }
+  .viewport iframe { position: absolute; top: 0; left: 0; width: 1280px; height: 800px; border: 0; transform-origin: 0 0; background: #fff; }
+
+  .log { position: fixed; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px; z-index: 50; pointer-events: none; max-width: 340px; }
+  .log div { background: rgba(20,24,12,.92); color: #fff; padding: 8px 12px; border-radius: 10px; font-size: .8rem; animation: fade .2s; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+
+  .phone-tabs { display: none; }
+  @media (max-width: 820px) {
+    .stage.grid { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+    .stage.grid .pane:not(.focus) { display: none; }
+    .phone-tabs { display: flex; gap: 4px; padding: 6px; background: var(--green-d); }
+    .phone-tabs button { flex: 1; color: #fff; padding: 8px 4px; border-radius: 10px; font-size: .72rem; font-weight: 700; display: flex; flex-direction: column; align-items: center; }
+    .phone-tabs button .e { font-size: 1.3rem; }
+    .phone-tabs button.on { background: rgba(255,255,255,.16); }
+    .d-top .hide-m { display: none; }
+    .d-top { padding: 6px 8px; gap: 6px; }
+    .d-top .brand small { display: none; }
+    .d-top .brand { font-size: 1rem; }
+    .d-btn, .d-top select { font-size: .72rem; padding: 6px 10px; min-height: 32px; }
+    .tour { flex-wrap: wrap; padding: 8px 10px; gap: 8px; }
+    .tour .txt { flex: 1 1 70%; }
+    .tour .ctl { width: 100%; justify-content: flex-end; }
+    .stage { padding: 6px; }
+    .tour .txt { font-size: .8rem; }
+    .tour .txt b { font-size: .88rem; }
+  }
+</style>
+</head>
+<body>
+<header class="d-top">
+  <div class="brand"><span id="logo"></span><div>Nutrivitta<small>APRESENTAÇÃO DO SISTEMA</small></div></div>
+  <button class="d-btn" id="simClients" title="Clientes fazem pedidos sozinhos">👥 Clientes simulados</button>
+  <button class="d-btn" id="simStaff" title="Cozinha, garçom e caixa trabalham sozinhos">🧑‍🍳 Equipe simulada</button>
+  <select id="speed" title="Velocidade da simulação"><option value="1">Velocidade 1×</option><option value="2" selected>Velocidade 2×</option><option value="4">Velocidade 4×</option></select>
+  <span class="d-sep hide-m"></span>
+  <button class="d-btn hide-m" id="layout">🪟 Uma tela</button>
+  <button class="d-btn" id="tourBtn">🧭 Roteiro</button>
+  <span class="grow"></span>
+  <button class="d-btn" id="reset">↺ Recomeçar</button>
+  <a class="d-btn hide-m" href="index.html" style="text-decoration:none">✕ Sair</a>
+</header>
+<div class="tour" id="tour">
+  <span class="n" id="tourN">1</span>
+  <div class="txt" id="tourTxt"></div>
+  <div class="ctl"><button class="btn small ghost" id="tourPrev">◀</button><button class="btn small" id="tourAct">Fazer</button><button class="btn small ghost" id="tourNext">▶</button><button class="btn small ghost" id="tourClose">✕</button></div>
+</div>
+<nav class="phone-tabs" id="phoneTabs"></nav>
+<main class="stage grid" id="stage"></main>
+<div class="log" id="log"></div>
+
+<script src="js/menu.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/app.js"></script>
+<script>
+const { $, $$, esc, money } = U;
+$("#logo").innerHTML = U.logo("#fff");
+const DEMO_MESA = "4";
+const PANES = [
+  { id: "mesa", e: "📱", name: "Tablet da mesa " + DEMO_MESA, url: "mesa.html?mesa=" + DEMO_MESA },
+  { id: "cozinha", e: "👩‍🍳", name: "Cozinha / Bar (com voz)", url: "cozinha.html?setor=todos" },
+  { id: "caixa", e: "🧾", name: "Caixa / Balcão", url: "caixa.html" },
+  { id: "gestao", e: "📊", name: "Gestão do dono", url: "gestao.html" },
+];
+let focusId = "mesa";
+
+// ---------- telas (iframes em tamanho de tablet, encolhidas para caber) ----------
+$("#stage").innerHTML = PANES.map((p) => `<section class="pane" data-pane="${p.id}">
+  <div class="pane-h"><span class="e">${p.e}</span>${esc(p.name)}<span class="grow"></span><button data-reload="${p.id}" title="Recarregar">↻</button><button data-zoom="${p.id}" title="Ampliar">⤢</button><a href="${p.url}" target="_blank" title="Abrir sozinha">↗</a></div>
+  <div class="viewport"><iframe src="${p.url}" title="${esc(p.name)}"></iframe></div></section>`).join("");
+$("#phoneTabs").innerHTML = PANES.map((p) => `<button data-tab="${p.id}"><span class="e">${p.e}</span>${esc(p.name.split(" ")[0])}</button>`).join("");
+
+function fit() {
+  for (const vp of $$(".viewport")) {
+    const r = vp.getBoundingClientRect();
+    if (!r.width) continue;
+    const f = vp.querySelector("iframe");
+    // usa a largura toda: aumenta a altura do iframe para encher o espaço
+    // celular: tela em tamanho real (layout de celular); maior: tela de tablet encolhida
+    const vw = r.width < 700 ? r.width : 1280;
+    const sc = r.width / vw;
+    f.style.width = vw + "px";
+    f.style.transform = `scale(${sc})`;
+    f.style.height = Math.max(r.width < 700 ? r.height : 600, r.height / sc) + "px";
+  }
+}
+new ResizeObserver(fit).observe($("#stage"));
+window.addEventListener("resize", fit);
+
+function setFocus(id, scroll) {
+  focusId = id;
+  $$(".pane").forEach((p) => p.classList.toggle("focus", p.dataset.pane === id));
+  $$("#phoneTabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === id));
+  requestAnimationFrame(fit);
+}
+setFocus("mesa");
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.tab) setFocus(t.dataset.tab);
+  if (t.dataset.zoom) {
+    const st = $("#stage");
+    if (st.classList.contains("single") && focusId === t.dataset.zoom) { st.classList.replace("single", "grid"); $("#layout").textContent = "🪟 Uma tela"; }
+    else { st.classList.replace("grid", "single"); $("#layout").textContent = "🪟 Todas as telas"; }
+    setFocus(t.dataset.zoom);
+  }
+  if (t.dataset.reload) { const f = $(`[data-pane="${t.dataset.reload}"] iframe`); f.src = f.src; }
+});
+$("#layout").onclick = () => {
+  const st = $("#stage");
+  if (st.classList.contains("grid")) { st.classList.replace("grid", "single"); $("#layout").textContent = "🪟 Todas as telas"; }
+  else { st.classList.replace("single", "grid"); $("#layout").textContent = "🪟 Uma tela"; }
+  requestAnimationFrame(fit);
+};
+
+function log(msg) {
+  const d = document.createElement("div");
+  d.textContent = msg;
+  $("#log").appendChild(d);
+  setTimeout(() => d.remove(), 5000);
+  while ($("#log").children.length > 5) $("#log").firstChild.remove();
+}
+
+// ---------- simulação ----------
+let simClients = false, simStaff = false;
+const R = Math.random;
+const pick = (a) => a[Math.floor(R() * a.length)];
+function speed() { return +$("#speed").value; }
+function age(ts) { return ((Date.now() - ts) / 1000) * speed(); } // segundos "simulados"
+
+const NOTES = ["Sem cebola", "Molho à parte", "Bem passado", "Sem gelo", "Pouco sal", "Sem tomate"];
+function randomItems(people, round) {
+  const S = Store.state, av = S.menu.items.filter((i) => i.available);
+  const food = av.filter((i) => ["pratos", "massas", "saladas", "risotos", "wraps", "entradas", "sanduiches", "omelete", "crepioca", "tapioca"].includes(i.cat));
+  const drink = av.filter((i) => ["sucos", "bebidas", "drinks", "cafe", "smoothie", "vinhos"].includes(i.cat));
+  const dessert = av.filter((i) => i.cat === "sobremesas");
+  const out = [];
+  const add = (it) => {
+    if (!it) return;
+    const ex = out.find((x) => x.itemId === it.id && !x.note);
+    if (ex) return ex.qty++;
+    const choices = {};
+    it.options.forEach((o) => (choices[o.name] = pick(o.choices)));
+    out.push({ itemId: it.id, qty: 1, choices, extras: it.extras.length && R() < 0.15 ? [pick(it.extras).name] : [], note: R() < 0.15 ? pick(NOTES) : "" });
+  };
+  for (let p = 0; p < people; p++) {
+    if (round === 1) { add(pick(food)); if (R() < 0.8) add(pick(drink)); }
+    else { if (R() < 0.6) add(pick(dessert)); else add(pick(drink)); }
+  }
+  return out;
+}
+
+const roundOf = {}; // mesa -> rodadas de pedido
+let busy = false;
+async function tick() {
+  if (busy || (!simClients && !simStaff)) return;
+  busy = true;
+  try {
+    const S = Store.state;
+    const tables = Array.from({ length: S.settings.tables }, (_, i) => String(i + 1)).filter((n) => n !== DEMO_MESA);
+    if (simClients) {
+      // cliente novo chega
+      const free = tables.filter((n) => NV.tableStatus(S, n) === "livre");
+      const occ = tables.length - free.length;
+      if (free.length && R() < (occ < 4 ? 0.5 : 0.18) * Math.min(2, speed() / 2 + 0.5)) {
+        const mesa = pick(free), people = 1 + Math.floor(R() * 4);
+        roundOf[mesa] = 1;
+        await Store.dispatch({ type: "PLACE_ORDER", mesa, items: randomItems(people, 1) });
+        log(`📱 Mesa ${mesa} fez um pedido pelo tablet (${people} pessoa${people > 1 ? "s" : ""})`);
+      }
+      // mesa ocupada pede mais, chama garçom ou pede a conta
+      for (const n of tables) {
+        const st = NV.tableStatus(S, n);
+        if (st !== "ocupada") continue;
+        const os = NV.tableOrders(S, n);
+        if (!os.length || os.some((o) => o.status !== "entregue")) continue;
+        const last = Math.max(...os.map((o) => o.deliveredAt || o.ts));
+        if (age(last) < 25 || R() > 0.35) continue;
+        const r = roundOf[n] || 1;
+        if (r < 2 && R() < 0.5) { roundOf[n] = 2; await Store.dispatch({ type: "PLACE_ORDER", mesa: n, items: randomItems(1 + Math.floor(R() * 2), 2) }); log(`🍰 Mesa ${n} pediu sobremesa/bebida`); }
+        else if (R() < 0.25) { await Store.dispatch({ type: "CALL", mesa: n, kind: "garcom" }); log(`🙋 Mesa ${n} chamou o garçom`); }
+        else { await Store.dispatch({ type: "CALL", mesa: n, kind: "conta" }); log(`🧾 Mesa ${n} pediu a conta pelo tablet`); }
+        break;
+      }
+      if (R() < 0.04 * speed()) {
+        await Store.dispatch({ type: "PLACE_ORDER", mesa: "balcao", origin: "balcao", customer: pick(["Ana", "Bruno", "Carla", "Diego", "Fernanda", "Lucas", "Marina"]), items: randomItems(1, 2), payNow: pick(["pix", "credito", "debito"]) });
+        log("🛍️ Pedido para viagem no balcão");
+      }
+    }
+    if (simStaff) {
+      const S2 = Store.state;
+      for (const o of S2.orders) {
+        const lim = o.sector === "bar" ? 0.5 : 1;
+        if (o.status === "novo" && age(o.ts) > 10 * lim) { await Store.dispatch({ type: "SET_STATUS", id: o.id, status: "preparo" }); break; }
+        if (o.status === "preparo" && age(o.startedAt || o.ts) > 30 * lim) { await Store.dispatch({ type: "SET_STATUS", id: o.id, status: "pronto" }); log(`✅ Pedido da ${o.mesa === "balcao" ? "viagem" : "mesa " + o.mesa} ficou pronto`); break; }
+        if (o.status === "pronto" && age(o.readyAt || o.ts) > 12) { await Store.dispatch({ type: "SET_STATUS", id: o.id, status: "entregue" }); break; }
+      }
+      for (const c of S2.calls.filter((c) => !c.done)) {
+        if (c.type === "garcom" && age(c.ts) > 12) { await Store.dispatch({ type: "CALL_DONE", id: c.id }); log(`🧑‍🍳 Garçom atendeu a mesa ${c.mesa}`); break; }
+        if (c.type === "conta" && age(c.ts) > 20 && c.mesa !== DEMO_MESA) {
+          const b = NV.billFor(S2, c.mesa);
+          const method = pick(["pix", "pix", "credito", "debito", "dinheiro"]);
+          await Store.dispatch({ type: "CLOSE_TABLE", mesa: c.mesa, method, service: R() < 0.9, people: 1 + Math.floor(R() * 3) });
+          log(`💰 Caixa fechou a mesa ${c.mesa}: ${money(b.total)} no ${U.methodName[method]}`);
+          break;
+        }
+      }
+    }
+  } catch (e) { console.error(e); }
+  busy = false;
+}
+setInterval(tick, 1500);
+
+function paintSim() {
+  $("#simClients").classList.toggle("on", simClients);
+  $("#simStaff").classList.toggle("on", simStaff);
+}
+$("#simClients").onclick = () => { simClients = !simClients; paintSim(); log(simClients ? "👥 Clientes simulados ligados" : "👥 Clientes simulados desligados"); };
+$("#simStaff").onclick = () => { simStaff = !simStaff; paintSim(); log(simStaff ? "🧑‍🍳 Equipe simulada ligada" : "🧑‍🍳 Equipe simulada desligada"); };
+$("#reset").onclick = async () => {
+  if (!confirm("Recomeçar a apresentação do zero?")) return;
+  simClients = simStaff = false; paintSim();
+  await Store.dispatch({ type: "RESET" });
+  localStorage.removeItem("nv_cart_" + DEMO_MESA);
+  $$("iframe").forEach((f) => (f.src = f.src));
+  tourGo(0);
+};
+
+// ---------- roteiro guiado ----------
+function demoOrder() {
+  return [
+    { itemId: "salmao-grelhado", qty: 2, choices: { Molho: "Molho de espinafre", Arroz: "Arroz integral" }, extras: ["Ovo frito"], note: "Sem cebola" },
+    { itemId: "salada-nutrivitta", qty: 1 },
+    { itemId: "suco-detox-2", qty: 2 },
+  ];
+}
+function demoOrders() { return NV.tableOrders(Store.state, DEMO_MESA); }
+const TOUR = [
+  { pane: "mesa", t: "O cliente senta e usa o tablet", d: "Toque no tablet, escolha um prato, molho e observação e envie. Ou toque em “Fazer” e eu faço um pedido de exemplo na mesa " + DEMO_MESA + ".", act: "Fazer pedido", run: async () => { await Store.dispatch({ type: "PLACE_ORDER", mesa: DEMO_MESA, items: demoOrder() }); log("📱 Mesa " + DEMO_MESA + " enviou o pedido"); } },
+  { pane: "cozinha", t: "A cozinha recebe na hora — com foto e voz", d: "Toque uma vez na tela da cozinha para ligar o som. Depois toque no botão azul 🔊: o sistema fala o pedido em voz alta, para quem não lê.", act: "Falar pedido", run: () => { const f = $('[data-pane="cozinha"] iframe').contentWindow; const g = f.document.getElementById("gate"); if (g) g.click(); const b = f.document.querySelector(".ticket [data-speak]"); if (b) setTimeout(() => b.click(), 600); } },
+  { pane: "cozinha", t: "Botões grandes: COMEÇAR e PRONTO", d: "A cozinheira só toca no botão amarelo (começar) e depois no verde (pronto). Cores mostram o tempo: laranja = atenção, vermelho = atrasado.", act: "Marcar como pronto", run: async () => { for (const o of demoOrders()) if (o.status === "novo" || o.status === "preparo") { await Store.dispatch({ type: "SET_STATUS", id: o.id, status: "preparo" }); await Store.dispatch({ type: "SET_STATUS", id: o.id, status: "pronto" }); } log("✅ Pedido da mesa " + DEMO_MESA + " pronto"); } },
+  { pane: "caixa", t: "O caixa vê tudo: mesas, chamados e pratos prontos", d: "Mesas mudam de cor. Laranja = chamou garçom, azul = pediu conta. À direita aparecem os pratos prontos para levar.", act: "Entregar na mesa", run: async () => { for (const o of demoOrders()) if (o.status !== "entregue") await Store.dispatch({ type: "SET_STATUS", id: o.id, status: "entregue" }); log("🍽️ Garçom entregou na mesa " + DEMO_MESA); } },
+  { pane: "mesa", t: "O cliente pede a conta pelo tablet", d: "Em “Minha conta” ele vê tudo que pediu, o status e o total. Um toque e o caixa é avisado.", act: "Pedir a conta", run: async () => { await Store.dispatch({ type: "CALL", mesa: DEMO_MESA, kind: "conta" }); log("🧾 Mesa " + DEMO_MESA + " pediu a conta"); } },
+  { pane: "caixa", t: "Fechar a conta", d: "No caixa, toque na mesa " + DEMO_MESA + ": serviço 10%, desconto, dividir por pessoa, Pix, cartão ou dinheiro com troco e recibo.", act: "Fechar no Pix", run: async () => { await Store.dispatch({ type: "CLOSE_TABLE", mesa: DEMO_MESA, method: "pix", service: true, people: 2 }); log("💰 Mesa " + DEMO_MESA + " fechada no Pix"); } },
+  { pane: "gestao", t: "O dono acompanha tudo", d: "Faturamento, ticket médio, pratos mais vendidos, tempo da cozinha. Em Cardápio ele muda preço, marca esgotado e põe fotos.", act: "Simular restaurante cheio", run: () => { simClients = simStaff = true; $("#speed").value = "4"; paintSim(); log("▶️ Restaurante funcionando sozinho"); } },
+];
+let step = 0;
+function tourGo(i) {
+  step = Math.max(0, Math.min(TOUR.length - 1, i));
+  const s = TOUR[step];
+  $("#tourN").textContent = step + 1 + "/" + TOUR.length;
+  $("#tourTxt").innerHTML = `<b>${esc(s.t)}</b>${esc(s.d)}`;
+  $("#tourAct").textContent = s.act;
+  $("#tourPrev").disabled = step === 0;
+  $("#tourNext").disabled = step === TOUR.length - 1;
+  setFocus(s.pane);
+}
+$("#tourPrev").onclick = () => tourGo(step - 1);
+$("#tourNext").onclick = () => tourGo(step + 1);
+$("#tourAct").onclick = async () => { await TOUR[step].run(); if (step < TOUR.length - 1) setTimeout(() => tourGo(step + 1), 700); };
+$("#tourClose").onclick = () => { $("#tour").classList.add("hidden"); requestAnimationFrame(fit); };
+$("#tourBtn").onclick = () => { $("#tour").classList.toggle("hidden"); requestAnimationFrame(fit); };
+
+Store.ready.then(() => { tourGo(0); fit(); });
+</script>
+</body>
+</html>

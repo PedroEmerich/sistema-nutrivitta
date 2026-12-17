@@ -162,7 +162,7 @@
     if (n.classList && n.classList.contains("backdrop")) setTimeout(() => n.classList.add("drawn"), 250);
   }))).observe(document.documentElement, { childList: true, subtree: true });
 
-  U.modeBadge = () => Store.mode === "servidor" ? "🟢 Conectado ao servidor" : "🟡 Modo demonstração (este navegador)";
+  U.modeBadge = () => Store.mode === "servidor" ? "🟢 Conectado ao servidor" : "🟡 Modo demonstração · dados salvos neste navegador";
 
   window.U = U;
 })();
