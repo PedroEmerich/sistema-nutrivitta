@@ -32,6 +32,7 @@
 
 <script src="js/menu.js"></script>
 <script src="js/logic.js"></script>
+<script src="js/photos.js"></script>
 <script src="js/app.js"></script>
 <script>
 const { $, $$, esc, money } = U;
@@ -78,7 +79,7 @@ function render() {
   $("#calls").innerHTML = calls.map((c) => `<div class="alert ${c.type}"><span class="e">${c.type === "conta" ? "🧾" : "🙋"}</span><div class="t"><b>Mesa ${esc(c.mesa)}</b>${c.type === "conta" ? "Pediu a conta" : "Chamou o garçom"} · ${U.ago(c.ts)}</div>
     ${c.type === "conta" ? `<button class="btn small" data-open="${esc(c.mesa)}">Fechar</button>` : `<button class="btn small" data-calldone="${c.id}">Atendido</button>`}</div>`).join("") || `<p class="muted" style="font-size:.88rem">Nenhum chamado agora.</p>`;
   const ready = S.orders.filter((o) => o.status === "pronto").sort((a, b) => a.readyAt - b.readyAt);
-  $("#ready").innerHTML = ready.map((o) => `<div class="alert pronto"><span class="e">${o.sector === "bar" ? "🍹" : "🍽️"}</span><div class="t"><b>${o.mesa === "balcao" ? "Balcão" + (o.customer ? " · " + esc(o.customer) : "") : "Mesa " + esc(o.mesa)}</b>${o.items.map((l) => l.qty + "× " + esc(l.name)).join(", ")}</div><button class="btn small" data-deliver="${o.id}">Entregue</button></div>`).join("") || `<p class="muted" style="font-size:.88rem">Nada esperando.</p>`;
+  $("#ready").innerHTML = ready.map((o) => `<div class="alert pronto"><span class="e">🍽️</span><div class="t"><b>${o.mesa === "balcao" ? "Balcão" + (o.customer ? " · " + esc(o.customer) : "") : "Mesa " + esc(o.mesa)}</b>${o.items.map((l) => l.qty + "× " + esc(l.name)).join(", ")}</div><button class="btn small" data-deliver="${o.id}">Entregue</button></div>`).join("") || `<p class="muted" style="font-size:.88rem">Nada esperando.</p>`;
 
   if (openMesa) renderTableModal();
 }
@@ -116,7 +117,7 @@ function renderTableModal() {
       <div style="display:flex;gap:8px"><button class="btn small ghost" data-add>＋ Lançar item</button><a class="btn small ghost" href="mesa.html?mesa=${encodeURIComponent(n)}" target="_blank">📱 Ver tablet</a><button class="x" data-close>✕</button></div></div>
     <div class="modal-body" style="display:grid;grid-template-columns:1.2fr 1fr;gap:22px">
       <div>
-        ${b.orders.length ? b.orders.map((o) => `<div class="order-block"><header><span>#${o.num} · ${U.time(o.ts)} · ${o.sector === "bar" ? "🍹 Bar" : "🍳 Cozinha"}</span><span><span class="badge ${o.status}">${ST_LABEL[o.status]}</span> ${o.status === "novo" ? `<button class="btn small red" data-cancel="${o.id}" title="Cancelar pedido" style="min-height:26px;padding:2px 8px">✕</button>` : ""}</span></header>
+        ${b.orders.length ? b.orders.map((o) => `<div class="order-block"><header><span>#${o.num} · ${U.time(o.ts)}</span><span><span class="badge ${o.status}">${ST_LABEL[o.status]}</span> ${o.status === "novo" ? `<button class="btn small red" data-cancel="${o.id}" title="Cancelar pedido" style="min-height:26px;padding:2px 8px">✕</button>` : ""}</span></header>
           ${o.items.map((l) => `<div class="line" style="border:0;padding:5px 0"><div class="mid"><b>${l.qty}× ${esc(l.name)}</b>${U.lineDetail(l).length ? `<small>${esc(U.lineDetail(l).join(" · "))}</small>` : ""}${l.note ? `<small class="obs">Obs: ${esc(l.note)}</small>` : ""}</div><div class="right"><b>${money(NV.lineTotal(l))}</b></div></div>`).join("")}</div>`).join("")
         : `<div class="empty"><span class="e">🪑</span>Mesa sem pedidos.</div>`}
       </div>

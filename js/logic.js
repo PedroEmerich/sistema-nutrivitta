@@ -96,18 +96,14 @@
       if (!lines.length) throw new Error("Pedido vazio");
       const mesa = a.mesa;
       const groupId = nextId(state, "g");
-      const bySector = {};
-      for (const l of lines) (bySector[l.sector] = bySector[l.sector] || []).push(l);
-      const created = [];
-      for (const sector of Object.keys(bySector)) {
-        const o = {
-          id: nextId(state, "o"), num: nextOrderNum(state, ts), groupId, mesa,
-          origin: a.origin || "mesa", customer: a.customer || "", sector,
-          items: bySector[sector], status: "novo", ts, updatedAt: ts, paid: false,
-        };
-        state.orders.push(o);
-        created.push(o);
-      }
+      // um pedido = um cartão na cozinha (comida e bebida juntas)
+      const o = {
+        id: nextId(state, "o"), num: nextOrderNum(state, ts), groupId, mesa,
+        origin: a.origin || "mesa", customer: a.customer || "", sector: "geral",
+        items: lines, status: "novo", ts, updatedAt: ts, paid: false,
+      };
+      state.orders.push(o);
+      const created = [o];
       if (mesa !== "balcao") state.openTables[mesa] = state.openTables[mesa] || { since: ts };
       if (a.payNow) {
         const b = { subtotal: ordersTotal(created), service: 0, discount: 0 };
@@ -249,13 +245,11 @@
         const people = 1 + Math.floor(R() * 4);
         const lines = buildLines(state, randomLines(people));
         const orders = [];
-        const bySector = {};
-        for (const l of lines) (bySector[l.sector] = bySector[l.sector] || []).push(l);
-        for (const sector of Object.keys(bySector)) {
-          const prep = sector === "bar" ? 3 + R() * 6 : 10 + R() * 18;
+        {
+          const prep = 8 + R() * 18;
           const o = {
-            id: nextId(state, "o"), num: 0, groupId: "", mesa: String(mesa), origin: "mesa", customer: "", sector,
-            items: bySector[sector], status: "entregue", ts, startedAt: ts + 60000,
+            id: nextId(state, "o"), num: 0, groupId: "", mesa: String(mesa), origin: "mesa", customer: "", sector: "geral",
+            items: lines, status: "entregue", ts, startedAt: ts + 60000,
             readyAt: Math.round(ts + prep * 60000), deliveredAt: Math.round(ts + (prep + 2) * 60000), updatedAt: ts, paid: false,
           };
           orders.push(o);
@@ -270,7 +264,7 @@
 
     // Mesas ativas agora (pedidos ao vivo)
     const live = [
-      { mesa: "3", ago: 26, status: ["entregue", "pronto"], items: [{ itemId: "salmao-grelhado", qty: 2, choices: { Molho: "Molho de espinafre", Arroz: "Arroz integral" } }, { itemId: "suco-detox-2", qty: 2 }] },
+      { mesa: "3", ago: 26, status: ["pronto"], items: [{ itemId: "salmao-grelhado", qty: 2, choices: { Molho: "Molho de espinafre", Arroz: "Arroz integral" } }, { itemId: "suco-detox-2", qty: 2 }] },
       { mesa: "5", ago: 12, status: ["preparo", "pronto"], items: [{ itemId: "linguine-a-bolonhesa-com-medalhao-de-mignon", qty: 1 }, { itemId: "salada-caesar", qty: 1, note: "Sem croutons" }, { itemId: "aperol-spritz", qty: 2 }] },
       { mesa: "8", ago: 4, status: ["novo", "novo"], items: [{ itemId: "file-de-frango", qty: 1, choices: { Molho: "Ao limone" }, extras: ["Ovo frito"] }, { itemId: "kids-tirinhas-de-frango", qty: 1 }, { itemId: "suco-simples", qty: 2, choices: { Sabor: "Laranja" } }] },
       { mesa: "10", ago: 40, status: ["entregue", "entregue"], items: [{ itemId: "burrata-a-genovese", qty: 1 }, { itemId: "taca-de-vinho", qty: 2 }] },

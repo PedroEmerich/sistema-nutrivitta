@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nutrivitta · Créditos das fotos</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  body { overflow: auto; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 30px 20px 60px; }
+  .cr { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .cr article { background: #fff; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); font-size: .8rem; }
+  .cr .photo { aspect-ratio: 4/3; }
+  .cr div.t { padding: 10px 12px; line-height: 1.45; }
+  .cr b { display: block; font-size: .9rem; }
+  .cr a { color: var(--green); word-break: break-word; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a href="index.html" class="btn small ghost">← Voltar</a>
+  <h1>Créditos das fotos</h1>
+  <p class="muted">As fotos desta demonstração são do <a href="https://commons.wikimedia.org">Wikimedia Commons</a>, com licenças livres (Creative Commons ou domínio público).
+  Elas servem só para ilustrar o protótipo e <b>não são dos pratos do Nutrivitta</b>. Na versão final entram as fotos reais do restaurante.</p>
+  <div class="cr" id="list"></div>
+</div>
+<script src="js/menu.js"></script>
+<script src="js/photos.js"></script>
+<script>
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const name = (id) => (NV_MENU.items.find((i) => i.id === id) || {}).name || id;
+document.getElementById("list").innerHTML = (window.NV_PHOTO_CREDITS || []).map((c) => `<article>
+  <div class="photo"><img src="${esc(NV_PHOTOS[c.item])}" alt="" loading="lazy"></div>
+  <div class="t"><b>${esc(name(c.item))}</b>Foto: ${esc(c.author)}<br>Licença: ${esc(c.license)}<br><a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.file)}</a></div></article>`).join("");
+</script>
+</body>
+</html>

@@ -21,7 +21,7 @@ Funciona em notebook, tablet ou celular. Os dados ficam no próprio navegador.
 |---|---|---|
 | Início | `/` | escolhe a tela |
 | Tablet da mesa | `/mesa.html?mesa=5` | cliente: cardápio com foto, pedido, chamar garçom, pedir conta |
-| Cozinha / Bar | `/cozinha.html` (ou `?setor=bar`) | cozinheiras: foto do prato, número grande, botão 🔊 que **fala o pedido** |
+| Cozinha | `/cozinha.html` | cozinha e bar juntos: foto do prato, número grande, botão 🔊 que **fala o pedido** |
 | Caixa / Balcão | `/caixa.html` | mapa das mesas, chamados, prontos p/ levar, fechar conta, pedido no balcão |
 | Gestão | `/gestao.html` | dono: faturamento, mais vendidos, tempo de cozinha, cardápio, preços, fotos |
 
@@ -29,8 +29,9 @@ Funciona em notebook, tablet ou celular. Os dados ficam no próprio navegador.
 - Ao abrir, toque no botão verde grande para **ligar o som**.
 - Pedido novo chega → toca campainha e a voz lê: *"Pedido para Mesa 5. Dois, Salmão Grelhado. Molho de espinafre. Atenção! Sem cebola."*
 - Botão azul 🔊 em cada pedido lê de novo. Tocar em um prato lê só aquele prato.
-- Botões grandes com cor e desenho: ▶️ **COMEÇAR** (amarelo) → ✅ **PRONTO** (verde) → 🍽️ **SAIU**. Cada toque também fala.
-- Cores do tempo: preto = no prazo, laranja = atenção, vermelho = atrasado.
+- Uma lista só, do pedido mais antigo para o mais novo. Um botão só: ✅ **PRONTO**. Tocou, o pedido sai da tela.
+- 🕘 **Histórico** mostra os pedidos já feitos hoje (dá para ouvir de novo ou voltar um pedido para a tela).
+- Borda do cartão: laranja = atenção (12 min), vermelho = atrasado (20 min).
 - A voz usa a voz em português do próprio aparelho (Chrome/Android funcionam bem).
 
 ## Como rodar

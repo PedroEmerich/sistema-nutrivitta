@@ -89,6 +89,8 @@
   // Foto do item: imagem enviada ou emoji grande em fundo suave
   const CAT_BG = { entradas: "#efe6d4", saladas: "#e3ecd3", risotos: "#f1e9d6", massas: "#f4e3c9", pratos: "#ece0cf", adicional: "#e8e8df", kids: "#f6e0d8", wraps: "#efe3cc", sanduiches: "#f1e6d0", omelete: "#f7ecc9", crepioca: "#f2e7d2", tapioca: "#f3ead6", sobremesas: "#f3dcd6", acai: "#e7dcef", smoothie: "#f3e0e6", sucos: "#f7e7c9", cafe: "#ead9c8", bebidas: "#dcebf0", drinks: "#f6dcd0", vinhos: "#ecd6d9" };
   U.photo = (item, cls) => {
+    const src = item.img || (window.NV_PHOTOS || {})[item.itemId || item.id];
+    if (src) return `<div class="photo ${cls || ""}"><img src="${U.esc(src)}" alt="" loading="lazy"></div>`;
     if (item.img) return `<div class="photo ${cls || ""}"><img src="${U.esc(item.img)}" alt=""></div>`;
     return `<div class="photo emoji ${cls || ""}" style="background:${CAT_BG[item.cat] || "#eee"}"><span>${item.emoji || "🍽️"}</span></div>`;
   };
