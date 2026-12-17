@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nutrivitta · Gestão</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="adm">
+  <nav class="adm-nav">
+    <div class="brand"><span id="logo"></span><div>Nutrivitta<small>GESTÃO</small></div></div>
+    <button data-page="painel" class="on">📊 Painel</button>
+    <button data-page="cardapio">📖 Cardápio</button>
+    <button data-page="vendas">💰 Vendas</button>
+    <button data-page="config">⚙️ Configurações</button>
+    <span class="sp"></span>
+    <a href="caixa.html">🧾 Caixa</a>
+    <a href="cozinha.html">👩‍🍳 Cozinha</a>
+    <a href="index.html">🏠 Início</a>
+    <div class="mode" id="mode"></div>
+  </nav>
+  <main class="adm-main" id="page"></main>
+</div>
+<div class="tip hidden" id="tip"></div>
+<input type="file" accept="image/*" id="file" class="hidden">
+
+<script src="js/menu.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/app.js"></script>
+<script>
+const { $, $$, esc, money } = U;
+$("#logo").innerHTML = U.logo("#fff");
+let S = null, page = location.hash.slice(1) || "painel";
+let mFilter = { q: "", cat: "" }, salesRange = 7;
+const DAY = 86400000;
+const catName = (id) => (S.menu.categories.find((c) => c.id === id) || {}).name || id;
+const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+function startOfDay(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function pct(a, b) { if (!b) return ""; const p = Math.round((a / b - 1) * 100); return `<span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} ${Math.abs(p)}%</span>`; }
+
+// ---------- gráficos ----------
+function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
+function vbars(el, data, fmt) {
+  const W = Math.max(300, el.clientWidth), H = 220, padL = 52, padB = 26, padT = 8;
+  const max = niceMax(Math.max(...data.map((d) => d.value), 1));
+  const bw = (W - padL) / data.length;
+  const barW = Math.max(6, Math.min(36, bw - 6));
+  let s = `<svg class="vchart" viewBox="0 0 ${W} ${H}" role="img">`;
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (H - padB - padT) * (1 - i / 4);
+    s += `<line class="grid" x1="${padL}" x2="${W}" y1="${y}" y2="${y}"/><text x="${padL - 8}" y="${y + 4}" text-anchor="end">${fmt(max * i / 4, true)}</text>`;
+  }
+  const every = Math.ceil(data.length / 16);
+  data.forEach((d, i) => {
+    const h = (H - padB - padT) * d.value / max;
+    const x = padL + i * bw + (bw - barW) / 2;
+    const y = H - padB - h;
+    const r = Math.min(4, barW / 2, h);
+    const path = h > 0 ? `M${x},${H - padB} V${y + r} Q${x},${y} ${x + r},${y} H${x + barW - r} Q${x + barW},${y} ${x + barW},${y + r} V${H - padB} Z` : "";
+    s += `<g data-tip="<b>${esc(fmt(d.value))}</b>${esc(d.tip || d.label)}"><rect class="hit" x="${padL + i * bw}" y="${padT}" width="${bw}" height="${H - padT}"/><path class="bar ${d.cls || ""}" d="${path}"/>${i % every === 0 ? `<text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle">${esc(d.label)}</text>` : ""}</g>`;
+  });
+  el.innerHTML = s + `</svg><details class="tbl-view"><summary>Ver tabela</summary><table class="tbl-data">${data.map((d) => `<tr><td>${esc(d.tip || d.label)}</td><td style="text-align:right">${esc(fmt(d.value))}</td></tr>`).join("")}</table></details>`;
+}
+function hbars(rows, fmt) {
+  const max = Math.max(...rows.map((r) => r.value), 1);
+  return `<div class="hbars">${rows.map((r) => `<div class="hbar" data-tip="<b>${esc(fmt(r.value))}</b>${esc(r.tip || r.label)}"><span class="nm">${esc(r.label)}</span><span class="track"><span class="fill" style="width:${(r.value / max) * 100}%"></span></span><span class="vv">${esc(r.text || fmt(r.value))}</span></div>`).join("") || '<p class="muted">Sem dados</p>'}</div>`;
+}
+const brl0 = (v, axis) => axis && v >= 1000 ? "R$ " + (v / 1000).toFixed(v % 1000 ? 1 : 0).replace(".", ",") + " mil" : money(v).replace(/,00$/, "");
+document.addEventListener("mousemove", (e) => {
+  const g = e.target.closest && e.target.closest("[data-tip]");
+  const tip = $("#tip");
+  if (!g) return tip.classList.add("hidden");
+  tip.innerHTML = g.dataset.tip;
+  tip.style.left = e.clientX + "px"; tip.style.top = e.clientY + "px";
+  tip.classList.remove("hidden");
+});
+
+// ---------- páginas ----------
+const pages = {
+  painel() {
+    const now = Date.now(), t0 = startOfDay(now);
+    const pays = S.payments;
+    const today = pays.filter((p) => p.ts >= t0);
+    const rev = today.reduce((s, p) => s + p.total, 0);
+    const days = [];
+    for (let d = 13; d >= 0; d--) {
+      const a = t0 - d * DAY, b = a + DAY;
+      const ps = pays.filter((p) => p.ts >= a && p.ts < b);
+      days.push({ a, total: ps.reduce((s, p) => s + p.total, 0), n: ps.length, people: ps.reduce((s, p) => s + p.people, 0) });
+    }
+    const prev7 = days.slice(6, 13).filter((d) => d.n);
+    // compara com os dias anteriores ATÉ o mesmo horário (dia de hoje ainda não acabou)
+    const sameTime = prev7.map((d) => pays.filter((p) => p.ts >= d.a && p.ts - d.a <= now - t0));
+    const avgRev = sameTime.reduce((s, ps) => s + ps.reduce((a, p) => a + p.total, 0), 0) / (prev7.length || 1);
+    const avgN = sameTime.reduce((s, ps) => s + ps.length, 0) / (prev7.length || 1);
+    const ticket = today.length ? rev / today.length : 0;
+    const prevTicket = prev7.reduce((s, d) => s + d.total, 0) / (prev7.reduce((s, d) => s + d.n, 0) || 1);
+    const people = today.reduce((s, p) => s + p.people, 0);
+    const done = S.orders.filter((o) => o.ts >= t0 && o.readyAt && o.sector === "cozinha");
+    const prep = done.length ? done.reduce((s, o) => s + (o.readyAt - o.ts), 0) / done.length / 60000 : 0;
+    const live = { novo: 0, preparo: 0, pronto: 0 };
+    S.orders.forEach((o) => { if (live[o.status] != null) live[o.status]++; });
+    const openT = Array.from({ length: S.settings.tables }, (_, i) => String(i + 1)).filter((n) => NV.tableStatus(S, n) !== "livre").length;
+    const openVal = Array.from({ length: S.settings.tables }, (_, i) => String(i + 1)).reduce((s, n) => s + NV.billFor(S, n).subtotal, 0);
+
+    const range = pays.filter((p) => p.ts >= t0 - 13 * DAY);
+    const items = {}, cats = {}, methods = {};
+    range.forEach((p) => {
+      methods[p.method] = (methods[p.method] || 0) + p.total;
+      p.items.forEach((l) => {
+        const k = l.itemId;
+        items[k] = items[k] || { name: l.name, qty: 0, total: 0 };
+        items[k].qty += l.qty; items[k].total += l.total;
+        cats[l.cat] = (cats[l.cat] || 0) + l.total;
+      });
+    });
+    const top = Object.values(items).sort((a, b) => b.qty - a.qty).slice(0, 10);
+    const catRows = Object.entries(cats).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const methTot = Object.values(methods).reduce((s, v) => s + v, 0) || 1;
+
+    $("#page").innerHTML = `<h1>Bom dia! 👋</h1><p class="sub">${new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })} · visão geral do restaurante</p>
+      <div class="kpis">
+        <div class="kpi-tile"><div class="l">Faturamento hoje</div><div class="v">${money(rev)}</div><div class="d">${pct(rev, avgRev)} vs média no mesmo horário (${money(avgRev)})</div></div>
+        <div class="kpi-tile"><div class="l">Contas fechadas</div><div class="v">${today.length}</div><div class="d">${pct(today.length, avgN)} · ${people} pessoas atendidas</div></div>
+        <div class="kpi-tile"><div class="l">Ticket médio</div><div class="v">${money(ticket)}</div><div class="d">${pct(ticket, prevTicket)} vs ${money(prevTicket)}</div></div>
+        <div class="kpi-tile"><div class="l">Em aberto agora</div><div class="v">${money(openVal)}</div><div class="d">${openT} de ${S.settings.tables} mesas ocupadas</div></div>
+        <div class="kpi-tile"><div class="l">Tempo médio cozinha</div><div class="v">${prep ? Math.round(prep) + " min" : "–"}</div><div class="d">do pedido até ficar pronto</div></div>
+      </div>
+      <div class="panels">
+        <div class="panel w8"><h3>Faturamento · últimos 14 dias <small>dourado = hoje</small></h3><div id="chDays"></div></div>
+        <div class="panel w4"><h3>Agora na operação</h3>
+          <div class="live-row"><div class="live-pill novo"><b>${live.novo}</b>novos</div><div class="live-pill preparo"><b>${live.preparo}</b>fazendo</div><div class="live-pill pronto"><b>${live.pronto}</b>prontos</div></div>
+          <div class="live-row" style="margin-top:10px"><div class="live-pill"><b>${S.calls.filter((c) => !c.done).length}</b>chamados abertos</div><div class="live-pill"><b>${openT}</b>mesas ocupadas</div></div>
+          <h3 style="margin-top:18px">Formas de pagamento <small>14 dias</small></h3>
+          ${hbars(Object.keys(U.methodName).map((m) => ({ label: U.methodIcon[m] + " " + U.methodName[m], value: methods[m] || 0, text: Math.round(((methods[m] || 0) / methTot) * 100) + "%" })), money)}
+        </div>
+        <div class="panel w6"><h3>Mais vendidos <small>14 dias · por quantidade</small></h3>${hbars(top.map((t) => ({ label: t.name, value: t.qty, text: t.qty + " un", tip: t.name + " · " + money(t.total) })), (v) => v + " unidades")}</div>
+        <div class="panel w6"><h3>Faturamento por categoria <small>14 dias</small></h3>${hbars(catRows.map(([c, v]) => ({ label: catName(c), value: v })), money)}</div>
+        <div class="panel w12"><h3>Movimento por hora <small>média por dia, últimos 14 dias</small></h3><div id="chHours"></div></div>
+      </div>`;
+    vbars($("#chDays"), days.map((d, i) => ({ value: d.total, label: WD[new Date(d.a).getDay()] + " " + new Date(d.a).getDate(), tip: new Date(d.a).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) + " · " + d.n + " contas", cls: i === 13 ? "today" : "" })), brl0);
+    const hours = {};
+    for (let h = 10; h <= 22; h++) hours[h] = 0;
+    const nDays = days.filter((d) => d.n).length || 1;
+    range.forEach((p) => { const h = new Date(p.ts).getHours(); if (h in hours) hours[h] += p.total; });
+    vbars($("#chHours"), Object.entries(hours).map(([h, v]) => ({ value: v / nDays, label: h + "h", tip: h + "h às " + (+h + 1) + "h" })), brl0);
+  },
+
+  cardapio() {
+    const q = mFilter.q.toLowerCase();
+    const items = S.menu.items.filter((i) => (!mFilter.cat || i.cat === mFilter.cat) && (!q || i.name.toLowerCase().includes(q)));
+    const off = S.menu.items.filter((i) => !i.available).length;
+    $("#page").innerHTML = `<h1>Cardápio</h1><p class="sub">${S.menu.items.length} itens · ${off} esgotado(s). Mudanças aparecem na hora nos tablets.</p>
+      <div class="toolbar">
+        <input id="fq" placeholder="🔎 Buscar item" value="${esc(mFilter.q)}">
+        <select id="fc"><option value="">Todas as categorias</option>${S.menu.categories.map((c) => `<option value="${c.id}" ${mFilter.cat === c.id ? "selected" : ""}>${c.emoji} ${esc(c.name)}</option>`).join("")}</select>
+        <span style="flex:1"></span>
+        <button class="btn" id="addItem">＋ Novo item</button>
+      </div>
+      <div class="panel w12" style="padding:0;overflow:auto;max-height:calc(100vh - 220px)">
+      <table class="tbl-data"><thead><tr><th>Foto</th><th>Item</th><th>Categoria</th><th>Preço</th><th>Disponível</th><th></th></tr></thead><tbody>
+      ${items.map((i) => `<tr data-id="${i.id}">
+        <td>${U.photo(i).replace('class="photo', 'title="Trocar foto" data-photo class="photo')}</td>
+        <td><b>${esc(i.name)}</b><br><small class="muted">${esc(i.desc).slice(0, 80)}</small></td>
+        <td>${esc(catName(i.cat))}<br><small class="muted">${i.sector === "bar" ? "🍹 Bar" : "🍳 Cozinha"}</small></td>
+        <td><input class="price" type="number" step="0.01" min="0" value="${i.price.toFixed(2)}"></td>
+        <td><button class="toggle ${i.available ? "on" : ""}" data-toggle aria-label="Disponível"></button></td>
+        <td style="white-space:nowrap">${i.img ? `<button class="btn small ghost" data-rmphoto>Tirar foto</button> ` : ""}<button class="btn small ghost" data-del title="Excluir">🗑</button></td>
+      </tr>`).join("")}
+      </tbody></table></div>`;
+    $("#fq").oninput = (e) => { mFilter.q = e.target.value; render(); const f = $("#fq"); f.focus(); f.setSelectionRange(f.value.length, f.value.length); };
+    $("#fc").onchange = (e) => { mFilter.cat = e.target.value; render(); };
+    $("#addItem").onclick = addItem;
+  },
+
+  vendas() {
+    const from = startOfDay(Date.now()) - (salesRange - 1) * DAY;
+    const ps = S.payments.filter((p) => p.ts >= from).sort((a, b) => b.ts - a.ts);
+    const tot = ps.reduce((s, p) => s + p.total, 0), serv = ps.reduce((s, p) => s + p.service, 0);
+    $("#page").innerHTML = `<h1>Vendas</h1><p class="sub">Contas fechadas no período.</p>
+      <div class="toolbar">${[[1, "Hoje"], [7, "7 dias"], [14, "14 dias"]].map(([d, l]) => `<button class="chip ${salesRange === d ? "on" : ""}" data-range="${d}">${l}</button>`).join("")}<span style="flex:1"></span><button class="btn ghost" id="csv">⬇️ Exportar CSV</button></div>
+      <div class="kpis"><div class="kpi-tile"><div class="l">Total</div><div class="v">${money(tot)}</div></div><div class="kpi-tile"><div class="l">Contas</div><div class="v">${ps.length}</div></div><div class="kpi-tile"><div class="l">Taxa de serviço</div><div class="v">${money(serv)}</div></div><div class="kpi-tile"><div class="l">Ticket médio</div><div class="v">${money(ps.length ? tot / ps.length : 0)}</div></div></div>
+      <div class="panel w12" style="padding:0;overflow:auto;max-height:calc(100vh - 330px)"><table class="tbl-data"><thead><tr><th>Data</th><th>Origem</th><th>Itens</th><th>Pessoas</th><th>Forma</th><th style="text-align:right">Total</th></tr></thead><tbody>
+      ${ps.map((p) => `<tr><td>${new Date(p.ts).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td>${esc(p.label)}</td><td><small>${esc(p.items.map((l) => l.qty + "× " + l.name).join(", ")).slice(0, 90)}</small></td><td>${p.people}</td><td>${U.methodIcon[p.method]} ${U.methodName[p.method]}</td><td style="text-align:right;font-weight:700">${money(p.total)}</td></tr>`).join("")}
+      </tbody></table></div>`;
+    $("#csv").onclick = () => {
+      const rows = [["data", "origem", "pessoas", "forma", "subtotal", "servico", "desconto", "total", "itens"]].concat(ps.map((p) => [new Date(p.ts).toLocaleString("pt-BR"), p.label, p.people, U.methodName[p.method], p.subtotal, p.service, p.discount, p.total, p.items.map((l) => l.qty + "x " + l.name).join(" | ")]));
+      const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+      a.download = "vendas-nutrivitta.csv"; a.click();
+    };
+  },
+
+  config() {
+    const base = location.href.replace(/gestao\.html.*$/, "");
+    $("#page").innerHTML = `<h1>Configurações</h1><p class="sub">${U.modeBadge()}</p>
+      <div class="panels">
+        <div class="panel w6"><h3>Restaurante</h3>
+          <div class="row2"><label class="field">Número de mesas<input type="number" id="cfTables" min="1" max="60" value="${S.settings.tables}"></label>
+          <label class="field">Taxa de serviço (%)<input type="number" id="cfServ" min="0" max="30" value="${S.settings.servicePct}"></label></div>
+          <button class="btn" id="cfSave" style="margin-top:14px">Salvar</button>
+        </div>
+        <div class="panel w6"><h3>Demonstração</h3>
+          <p class="muted" style="margin-top:0">Volta o sistema ao começo. Útil antes de mostrar ao cliente.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn gold" id="rsDemo">↺ Recomeçar com dados de exemplo</button><button class="btn red" id="rsEmpty">Zerar tudo</button></div>
+        </div>
+        <div class="panel w12"><h3>Endereço de cada tablet <small>abra no navegador do tablet e salve na tela inicial</small></h3>
+          <div class="links-list">${Array.from({ length: S.settings.tables }, (_, i) => `<a href="mesa.html?mesa=${i + 1}" target="_blank">📱 Mesa ${i + 1}</a>`).join("")}</div>
+          <p class="muted" style="font-size:.85rem">Base: <code>${esc(base)}mesa.html?mesa=N</code> · Cozinha: <code>${esc(base)}cozinha.html</code> · Bar: <code>${esc(base)}cozinha.html?setor=bar</code></p>
+        </div>
+      </div>`;
+    $("#cfSave").onclick = async () => { await Store.dispatch({ type: "SETTINGS", patch: { tables: $("#cfTables").value, servicePct: $("#cfServ").value } }); U.toast("Salvo", "ok"); };
+    $("#rsDemo").onclick = async () => { if (confirm("Recomeçar com dados de exemplo? Tudo atual será apagado.")) { await Store.dispatch({ type: "RESET" }); U.toast("Pronto!", "ok"); } };
+    $("#rsEmpty").onclick = async () => { if (confirm("Apagar TODOS os pedidos e vendas?")) { await Store.dispatch({ type: "RESET", empty: true }); U.toast("Sistema zerado", "ok"); } };
+  },
+};
+
+// ---------- ações do cardápio ----------
+let photoFor = null;
+$("#page").addEventListener("click", async (e) => {
+  const tr = e.target.closest("tr[data-id]");
+  if (e.target.closest("[data-range]")) { salesRange = +e.target.closest("[data-range]").dataset.range; return render(); }
+  if (!tr) return;
+  const id = tr.dataset.id, m = S.menu.items.find((i) => i.id === id);
+  if (e.target.closest("[data-toggle]")) await Store.dispatch({ type: "MENU_UPDATE", id, patch: { available: !m.available } });
+  else if (e.target.closest("[data-photo]")) { photoFor = id; $("#file").value = ""; $("#file").click(); }
+  else if (e.target.closest("[data-rmphoto]")) await Store.dispatch({ type: "MENU_UPDATE", id, patch: { img: "" } });
+  else if (e.target.closest("[data-del]")) { if (confirm("Excluir “" + m.name + "” do cardápio?")) await Store.dispatch({ type: "MENU_DELETE", id }); }
+});
+$("#page").addEventListener("change", async (e) => {
+  if (e.target.classList.contains("price")) {
+    const id = e.target.closest("tr").dataset.id;
+    await Store.dispatch({ type: "MENU_UPDATE", id, patch: { price: e.target.value } });
+    U.toast("Preço atualizado", "ok");
+  }
+});
+$("#file").onchange = () => {
+  const f = $("#file").files[0]; if (!f || !photoFor) return;
+  const img = new Image();
+  img.onload = async () => {
+    const W = 480, H = 360, c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const r = Math.max(W / img.width, H / img.height);
+    const w = img.width * r, h = img.height * r;
+    c.getContext("2d").drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    await Store.dispatch({ type: "MENU_UPDATE", id: photoFor, patch: { img: c.toDataURL("image/jpeg", 0.72) } });
+    U.toast("Foto atualizada", "ok");
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(f);
+};
+function addItem() {
+  const bd = document.createElement("div");
+  bd.className = "backdrop";
+  bd.innerHTML = `<div class="modal" style="max-width:520px"><div class="modal-head"><h2>Novo item</h2><button class="x" data-x>✕</button></div><div class="modal-body" style="display:grid;gap:12px">
+    <label class="field">Nome<input id="nName"></label>
+    <label class="field">Descrição<input id="nDesc"></label>
+    <div class="row2"><label class="field">Categoria<select id="nCat">${S.menu.categories.map((c) => `<option value="${c.id}">${c.emoji} ${esc(c.name)}</option>`).join("")}</select></label>
+    <label class="field">Preço (R$)<input id="nPrice" type="number" step="0.01"></label></div>
+    <label class="field">Emoji (aparece se não tiver foto)<input id="nEmoji" placeholder="🍽️" maxlength="4"></label>
+    <button class="btn" id="nSave">Adicionar ao cardápio</button></div></div>`;
+  bd.onclick = (e) => { if (e.target === bd || e.target.closest("[data-x]")) bd.remove(); };
+  document.body.appendChild(bd);
+  $("#nSave", bd).onclick = async () => {
+    if (!$("#nName", bd).value.trim()) return U.toast("Coloque um nome", "err");
+    await Store.dispatch({ type: "MENU_ADD", item: { name: $("#nName", bd).value.trim(), desc: $("#nDesc", bd).value, cat: $("#nCat", bd).value, price: $("#nPrice", bd).value, emoji: $("#nEmoji", bd).value.trim() } });
+    bd.remove(); U.toast("Item adicionado", "ok");
+  };
+}
+
+function render(fromStore) {
+  if (!S) return;
+  const ae = document.activeElement;
+  if (fromStore && ae && ae.matches("#page input, #page select")) return; // não atrapalha quem digita
+  $$(".adm-nav [data-page]").forEach((b) => b.classList.toggle("on", b.dataset.page === page));
+  $("#mode").textContent = U.modeBadge();
+  pages[page]();
+}
+$$(".adm-nav [data-page]").forEach((b) => (b.onclick = () => { page = b.dataset.page; location.hash = page; render(); }));
+window.addEventListener("resize", () => page === "painel" && render());
+Store.subscribe((s) => { S = s; render(true); });
+setInterval(() => page === "painel" && render(), 60000);
+</script>
+</body>
+</html>

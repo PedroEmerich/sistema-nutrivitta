@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nutrivitta · Cozinha</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="kds">
+<header class="kds-top">
+  <div class="brand"><span id="logo"></span> Cozinha</div>
+  <button class="kds-tab" data-sector="cozinha"><span class="e">🍳</span> Cozinha <span class="n hidden"></span></button>
+  <button class="kds-tab" data-sector="bar"><span class="e">🍹</span> Bar <span class="n hidden"></span></button>
+  <button class="kds-tab" data-sector="todos"><span class="e">📋</span> Tudo</button>
+  <span class="grow"></span>
+  <button class="kds-ctl" id="readNew" title="Ler todos os pedidos novos"><span class="e">📢</span> Ler novos</button>
+  <button class="kds-ctl" id="autoVoice" title="Falar sozinho quando chegar pedido"><span class="e">🔊</span> <span id="autoTxt">Voz</span></button>
+  <span class="kds-clock" id="clock"></span>
+</header>
+<main class="kds-board">
+  <section class="kds-col c-novo"><h2><span class="e">🔔</span> NOVOS <span class="n" id="nNovo">0</span></h2><div class="kds-list" id="colNovo"></div></section>
+  <section class="kds-col c-preparo"><h2><span class="e">🔥</span> FAZENDO <span class="n" id="nPreparo">0</span></h2><div class="kds-list" id="colPreparo"></div></section>
+  <section class="kds-col c-pronto"><h2><span class="e">✅</span> PRONTOS <span class="n" id="nPronto">0</span></h2><div class="kds-list" id="colPronto"></div></section>
+</main>
+
+<div class="sound-gate" id="gate">
+  <div class="big">🔊</div>
+  <p>TOQUE AQUI PARA LIGAR O SOM</p>
+  <small>O sistema vai falar os pedidos em voz alta</small>
+</div>
+
+<script src="js/menu.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/app.js"></script>
+<script>
+const { $, $$, esc } = U;
+$("#logo").innerHTML = U.logo("#f4f1ea");
+let sector = U.param("setor") || localStorage.getItem("nv_kds_sector") || "cozinha";
+let autoVoice = localStorage.getItem("nv_kds_voice") !== "off";
+let S = null, seen = null;
+const fresh = new Set();
+let talkingId = null;
+
+// ---------- texto falado ----------
+const NUM = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"];
+function qtyWord(n) { return n <= 10 ? NUM[n] : String(n); }
+function who(o) { return o.mesa === "balcao" ? "Balcão" + (o.customer ? ", para " + o.customer : "") : "Mesa " + o.mesa; }
+function lineSpeech(l) {
+  let t = qtyWord(l.qty) + ", " + l.name + ".";
+  const ch = Object.values(l.choices || {});
+  if (ch.length) t += " " + ch.join(", ") + ".";
+  if (l.extras && l.extras.length) t += " Com adicional de " + l.extras.map((e) => e.name).join(" e ") + ".";
+  if (l.note) t += " Atenção! " + l.note + ".";
+  return t;
+}
+function orderSpeech(o) {
+  const n = o.items.reduce((s, l) => s + l.qty, 0);
+  return "Pedido para " + who(o) + ". " + (n > 1 ? qtyWord(n) + " itens. " : "") + o.items.map(lineSpeech).join(" ");
+}
+function speakOrder(o) {
+  talkingId = o.id;
+  render();
+  Voice.say(orderSpeech(o), { onend: () => { talkingId = null; render(); } });
+}
+
+// ---------- tela ----------
+function mine(o) { return sector === "todos" || o.sector === sector; }
+function ticketHTML(o) {
+  const m = U.mins(o.ts);
+  const lim = o.sector === "bar" ? [5, 10] : [12, 20];
+  const cls = o.status === "pronto" ? "" : m >= lim[1] ? "late" : m >= lim[0] ? "warn" : "";
+  const isBal = o.mesa === "balcao";
+  const btns = o.status === "novo"
+    ? `<button class="go" data-act="preparo"><span class="e">▶️</span> COMEÇAR</button>`
+    : o.status === "preparo"
+    ? `<button class="back" data-act="novo" title="Voltar">↩️</button><button class="done" data-act="pronto"><span class="e">✅</span> PRONTO</button>`
+    : `<button class="back" data-act="preparo" title="Voltar">↩️</button><button class="done" data-act="entregue" style="background:#5b6450;box-shadow:0 4px 0 #3b4232"><span class="e">🍽️</span> SAIU</button>`;
+  return `<article class="ticket ${fresh.has(o.id) ? "fresh" : ""}" data-id="${o.id}">
+    <div class="t-head">
+      <div class="t-mesa ${isBal ? "balcao" : ""}"><small>${isBal ? "BALCÃO" : "MESA"}</small><b>${isBal ? "🛍️" : esc(o.mesa)}</b></div>
+      <div class="t-meta">
+        <span class="tm ${cls}">⏱ ${U.ago(o.ts)}</span><br>
+        #${o.num} · ${U.time(o.ts)}${sector === "todos" ? " · " + (o.sector === "bar" ? "🍹" : "🍳") : ""}${isBal && o.customer ? "<br><b>" + esc(o.customer) + "</b>" : ""}
+      </div>
+      <button class="t-speak ${talkingId === o.id ? "talking" : ""}" data-speak title="Ouvir pedido">🔊</button>
+    </div>
+    <div class="t-items">${o.items.map((l, i) => {
+      const it = S.menu.items.find((x) => x.id === l.itemId) || l;
+      const ch = Object.values(l.choices || {});
+      return `<button class="t-item" data-line="${i}">
+        ${U.photo({ ...l, img: it.img, cat: l.cat })}
+        <span class="t-qty ${l.qty > 1 ? "multi" : ""}">${l.qty}</span>
+        <span class="t-name"><b>${esc(l.name)}</b>
+          ${ch.length || (l.extras && l.extras.length) ? `<span class="opts">${ch.map((c) => `<span>${esc(c)}</span>`).join("")}${(l.extras || []).map((e) => `<span class="ex">+ ${esc(e.name)}</span>`).join("")}</span>` : ""}
+          ${l.note ? `<span class="obs">⚠️ ${esc(l.note)}</span>` : ""}
+        </span>
+        <span class="ear">🔈</span>
+      </button>`;
+    }).join("")}</div>
+    <div class="t-act">${btns}</div>
+  </article>`;
+}
+
+function render() {
+  if (!S) return;
+  const act = S.orders.filter((o) => !["entregue", "cancelado"].includes(o.status));
+  const cols = { novo: [], preparo: [], pronto: [] };
+  for (const o of act) if (mine(o) && cols[o.status]) cols[o.status].push(o);
+  cols.novo.sort((a, b) => a.ts - b.ts);
+  cols.preparo.sort((a, b) => a.ts - b.ts);
+  cols.pronto.sort((a, b) => (b.readyAt || 0) - (a.readyAt || 0));
+  const empty = { novo: ["😌", "Nenhum pedido novo"], preparo: ["🍳", "Nada no fogo"], pronto: ["🍽️", "Nada esperando"] };
+  for (const k of ["novo", "preparo", "pronto"]) {
+    const el = $("#col" + k[0].toUpperCase() + k.slice(1));
+    const st = el.scrollTop;
+    el.innerHTML = cols[k].length ? cols[k].map(ticketHTML).join("") : `<div class="kds-empty"><span class="e">${empty[k][0]}</span>${empty[k][1]}</div>`;
+    el.scrollTop = st;
+    $("#n" + k[0].toUpperCase() + k.slice(1)).textContent = cols[k].length;
+  }
+  $$(".kds-tab").forEach((b) => {
+    b.classList.toggle("on", b.dataset.sector === sector);
+    const n = b.querySelector(".n");
+    if (n) { const c = act.filter((o) => o.sector === b.dataset.sector && o.status === "novo").length; n.textContent = c; n.classList.toggle("hidden", !c); }
+  });
+  $("#autoVoice").classList.toggle("on", autoVoice);
+  $("#autoTxt").textContent = autoVoice ? "Voz ligada" : "Voz desligada";
+}
+
+// ---------- ações ----------
+document.addEventListener("click", async (e) => {
+  const tk = e.target.closest(".ticket");
+  if (!tk) return;
+  const o = S.orders.find((x) => x.id === tk.dataset.id);
+  if (!o) return;
+  fresh.delete(o.id);
+  if (e.target.closest("[data-speak]")) {
+    if (talkingId === o.id) { Voice.stop(); talkingId = null; render(); } else speakOrder(o);
+    return;
+  }
+  const line = e.target.closest("[data-line]");
+  if (line) { Voice.say(lineSpeech(o.items[+line.dataset.line])); render(); return; }
+  const a = e.target.closest("[data-act]");
+  if (a) {
+    const st = a.dataset.act;
+    const say = { preparo: who(o) + ". Começando.", pronto: who(o) + ". Pronto!", entregue: who(o) + ". Saiu.", novo: "Voltou para novos." }[st];
+    U.chime("ok");
+    Voice.say(say);
+    await Store.dispatch({ type: "SET_STATUS", id: o.id, status: st });
+  } else render();
+});
+
+$$(".kds-tab").forEach((b) => b.onclick = () => { sector = b.dataset.sector; localStorage.setItem("nv_kds_sector", sector); Voice.say({ cozinha: "Cozinha", bar: "Bar", todos: "Tudo" }[sector]); render(); });
+$("#autoVoice").onclick = () => { autoVoice = !autoVoice; localStorage.setItem("nv_kds_voice", autoVoice ? "on" : "off"); Voice.say(autoVoice ? "Voz ligada" : "Voz desligada"); render(); };
+$("#readNew").onclick = () => {
+  const novos = S.orders.filter((o) => o.status === "novo" && mine(o)).sort((a, b) => a.ts - b.ts);
+  if (!novos.length) return Voice.say("Nenhum pedido novo.");
+  Voice.say((novos.length > 1 ? qtyWord(novos.length) + " pedidos novos. " : "") + novos.map(orderSpeech).join(" "));
+};
+$("#gate").onclick = () => {
+  U.unlockAudio();
+  $("#gate").remove();
+  U.chime("ok");
+  Voice.say("Som ligado. Bom trabalho!");
+};
+
+function tick() { $("#clock").textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); }
+setInterval(() => { tick(); render(); }, 20000);
+tick();
+
+Store.subscribe((s) => {
+  S = s;
+  const ids = s.orders.map((o) => o.id);
+  if (seen === null) seen = new Set(ids);
+  else {
+    const news = s.orders.filter((o) => !seen.has(o.id) && o.status === "novo");
+    ids.forEach((id) => seen.add(id));
+    const forMe = news.filter(mine);
+    if (forMe.length) {
+      forMe.forEach((o) => fresh.add(o.id));
+      U.chime("new");
+      if (autoVoice) setTimeout(() => Voice.say("Pedido novo! " + forMe.map(orderSpeech).join(" "), { interrupt: false }), 900);
+    }
+  }
+  render();
+});
+</script>
+</body>
+</html>

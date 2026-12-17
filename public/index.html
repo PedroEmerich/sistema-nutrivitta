@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nutrivitta · Sistema</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="hub">
+  <div class="hub-brand">
+    <span id="logo"></span>
+    <h1>Nutrivitta</h1>
+    <p>Comida Saudável · Sistema de pedidos</p>
+  </div>
+  <div class="hub-grid">
+    <div class="hub-card">
+      <span class="ico">📱</span>
+      <h2>Tablet da Mesa</h2>
+      <p>O cliente vê o cardápio com fotos, faz o pedido, chama o garçom e pede a conta.</p>
+      <select id="mesaSel" aria-label="Número da mesa"></select>
+      <a class="btn" id="goMesa" href="mesa.html?mesa=1">Abrir tablet</a>
+    </div>
+    <a class="hub-card" href="cozinha.html">
+      <span class="ico">👩‍🍳</span>
+      <h2>Cozinha / Bar</h2>
+      <p>Tela grande com os pedidos. Foto de cada prato e botão 🔊 que fala o pedido em voz alta.</p>
+      <span class="btn">Abrir cozinha</span>
+    </a>
+    <a class="hub-card" href="caixa.html">
+      <span class="ico">🧾</span>
+      <h2>Caixa / Balcão</h2>
+      <p>Mapa das mesas, chamados de garçom, pedidos prontos, fechar conta e pedido no balcão.</p>
+      <span class="btn">Abrir caixa</span>
+    </a>
+    <a class="hub-card" href="gestao.html">
+      <span class="ico">📊</span>
+      <h2>Gestão (Dono)</h2>
+      <p>Faturamento, pratos mais vendidos, tempo de preparo, cardápio, preços e fotos.</p>
+      <span class="btn">Abrir gestão</span>
+    </a>
+  </div>
+  <div class="hub-foot">
+    <div id="mode">…</div>
+    Dica: abra cada tela em uma aba (ou aparelho) diferente e faça um pedido pelo tablet.
+  </div>
+</main>
+<script src="js/menu.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/app.js"></script>
+<script>
+  U.$("#logo").innerHTML = U.logo("#fff");
+  const sel = U.$("#mesaSel"), go = U.$("#goMesa");
+  Store.subscribe((s) => {
+    const cur = sel.value || "1";
+    sel.innerHTML = Array.from({ length: s.settings.tables }, (_, i) => `<option value="${i + 1}">Mesa ${i + 1}</option>`).join("");
+    sel.value = cur;
+    go.href = "mesa.html?mesa=" + sel.value;
+    U.$("#mode").textContent = U.modeBadge();
+  });
+  sel.onchange = () => (go.href = "mesa.html?mesa=" + sel.value);
+</script>
+</body>
+</html>

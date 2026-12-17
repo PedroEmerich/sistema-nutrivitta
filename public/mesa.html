@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Nutrivitta · Cardápio</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="tab">
+  <header class="tab-top">
+    <div class="brand"><span id="logo"></span><div>Nutrivitta<small>COMIDA SAUDÁVEL</small></div></div>
+    <span class="mesa" id="mesaTag">Mesa –</span>
+    <span class="grow"></span>
+    <button class="tbtn" id="btnCall"><b>🙋</b><span>Chamar garçom</span></button>
+    <button class="tbtn" id="btnBill"><b>🧾</b><span>Minha conta</span></button>
+    <button class="tbtn cart-btn" id="btnCart">🛒 <span id="cartTotal">Carrinho</span> <span class="count" id="cartCount">0</span></button>
+  </header>
+  <nav class="tab-side" id="side"></nav>
+  <main class="tab-main" id="main"></main>
+</div>
+
+<div class="splash hidden" id="splash">
+  <span class="mesa-tag" id="splashMesa"></span>
+  <span id="splashLogo"></span>
+  <h1>Nutrivitta</h1>
+  <div class="sub">Comida Saudável</div>
+  <div class="welcome">Seja bem-vindo!</div>
+  <div class="touch">👆 Toque para ver o cardápio</div>
+</div>
+
+<script src="js/menu.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/app.js"></script>
+<script>
+const { $, $$, esc, money } = U;
+let mesa = U.param("mesa");
+if (!mesa) { mesa = prompt("Número desta mesa:", "1") || "1"; history.replaceState(null, "", "?mesa=" + mesa); }
+mesa = String(parseInt(mesa, 10) || 1);
+$("#mesaTag").textContent = "Mesa " + mesa;
+$("#splashMesa").textContent = "Mesa " + mesa;
+$("#logo").innerHTML = U.logo("#fff");
+$("#splashLogo").innerHTML = U.logo("#fff");
+
+const CART_KEY = "nv_cart_" + mesa;
+let cart = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
+let S = null, menuSig = "", query = "";
+let prevStatus = {}, hadOrders = null;
+
+function saveCart() { localStorage.setItem(CART_KEY, JSON.stringify(cart)); renderCartBtn(); }
+function item(id) { return S.menu.items.find((i) => i.id === id); }
+function cartLine(c) {
+  const m = item(c.itemId); if (!m) return null;
+  const extras = c.extras.map((n) => m.extras.find((e) => e.name === n)).filter(Boolean);
+  return { m, unit: m.price + extras.reduce((s, e) => s + e.price, 0), extras };
+}
+function cartTotal() { return cart.reduce((s, c) => { const l = cartLine(c); return s + (l ? l.unit * c.qty : 0); }, 0); }
+
+function renderCartBtn() {
+  const n = cart.reduce((s, c) => s + c.qty, 0);
+  $("#cartCount").textContent = n;
+  $("#cartTotal").textContent = n ? money(cartTotal()) : "Carrinho";
+}
+
+// ---------- cardápio ----------
+function visibleCats() {
+  const cats = [{ id: "destaques", name: "Destaques", emoji: "⭐" }].concat(S.menu.categories);
+  return cats.map((c) => {
+    let items = c.id === "destaques" ? S.menu.items.filter((i) => i.tags.includes("destaque")) : S.menu.items.filter((i) => i.cat === c.id);
+    if (query) {
+      const q = query.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      items = items.filter((i) => (i.name + " " + i.desc).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(q));
+      if (c.id === "destaques") items = [];
+    }
+    return { ...c, items };
+  }).filter((c) => c.items.length);
+}
+
+function renderMenu() {
+  const cats = visibleCats();
+  const side = $("#side");
+  const searchVal = query;
+  side.innerHTML = `<input class="search" id="search" placeholder="🔎 Buscar prato…" value="${esc(searchVal)}">` +
+    cats.map((c, i) => `<button class="cat-btn ${i === 0 ? "on" : ""}" data-cat="${c.id}"><span class="e">${c.emoji}</span>${esc(c.name)}</button>`).join("");
+  $("#main").innerHTML = cats.length ? cats.map((c) => `
+    <section id="sec-${c.id}" data-cat="${c.id}">
+      <h2 class="sec-title">${esc(c.name)}</h2>
+      <div class="grid-items">${c.items.map(cardHTML).join("")}</div>
+    </section>`).join("") : `<div class="empty"><span class="e">🔎</span>Nada encontrado para “${esc(query)}”</div>`;
+  const s = $("#search");
+  s.oninput = () => { query = s.value; renderMenu(); const n = $("#search"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+}
+
+function cardHTML(i) {
+  const off = !i.available;
+  return `<button class="card ${off ? "off" : ""}" data-item="${i.id}">
+    ${off ? '<span class="tag">Esgotado</span>' : i.tags.includes("destaque") ? '<span class="tag">★ Favorito</span>' : ""}
+    ${U.photo(i)}
+    <div class="info">
+      <h3>${esc(i.name)}</h3>
+      ${i.desc ? `<p>${esc(i.desc)}</p>` : ""}
+      <div class="row"><span class="price">${money(i.price)}</span>${off ? "" : '<span class="plus">+</span>'}</div>
+    </div></button>`;
+}
+
+$("#side").addEventListener("click", (e) => {
+  const b = e.target.closest(".cat-btn"); if (!b) return;
+  const sec = $("#sec-" + b.dataset.cat);
+  if (sec) $("#main").scrollTo({ top: sec.offsetTop - 10, behavior: "smooth" });
+});
+$("#main").addEventListener("scroll", () => {
+  let cur = null;
+  for (const sec of $$("#main section")) if (sec.offsetTop - 60 <= $("#main").scrollTop) cur = sec.dataset.cat;
+  $$(".cat-btn").forEach((b) => b.classList.toggle("on", b.dataset.cat === (cur || $$(".cat-btn")[0]?.dataset.cat)));
+});
+$("#main").addEventListener("click", (e) => {
+  const c = e.target.closest(".card"); if (!c || c.classList.contains("off")) return;
+  openItem(c.dataset.item);
+});
+
+// ---------- modal do item ----------
+function openItem(id, editIdx) {
+  const m = item(id);
+  const ed = editIdx != null ? cart[editIdx] : null;
+  const sel = { choices: {}, extras: new Set(ed ? ed.extras : []), qty: ed ? ed.qty : 1, note: ed ? ed.note : "" };
+  m.options.forEach((o) => (sel.choices[o.name] = (ed && ed.choices[o.name]) || o.choices[0]));
+  const bd = document.createElement("div");
+  bd.className = "backdrop";
+  function total() { return (m.price + m.extras.filter((e) => sel.extras.has(e.name)).reduce((s, e) => s + e.price, 0)) * sel.qty; }
+  function draw() {
+    bd.innerHTML = `<div class="modal item-modal">
+      ${U.photo(m)}
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+          <div><h2>${esc(m.name)}</h2><div class="muted">${esc(m.desc)}</div></div>
+          <button class="x" data-close>✕</button>
+        </div>
+        ${m.options.map((o) => `<div class="opt-group"><h4>${esc(o.name)} · escolha 1</h4><div class="chips">${o.choices.map((c) => `<button class="chip ${sel.choices[o.name] === c ? "on" : ""}" data-opt="${esc(o.name)}" data-v="${esc(c)}">${esc(c)}</button>`).join("")}</div></div>`).join("")}
+        ${m.extras.length ? `<div class="opt-group"><h4>Adicionais · opcional</h4><div class="chips">${m.extras.map((e) => `<button class="chip ${sel.extras.has(e.name) ? "on" : ""}" data-ex="${esc(e.name)}">${sel.extras.has(e.name) ? "✓" : "+"} ${esc(e.name)} <small>${money(e.price)}</small></button>`).join("")}</div></div>` : ""}
+        <div class="opt-group"><h4>Alguma observação?</h4><textarea class="note" placeholder="Ex.: sem cebola, molho à parte…">${esc(sel.note)}</textarea></div>
+      </div>
+      <div class="modal-foot">
+        <div class="qty"><button data-q="-1">−</button><span>${sel.qty}</span><button data-q="1">+</button></div>
+        <button class="btn" data-add style="flex:1">${ed ? "Salvar" : "Adicionar"} · ${money(total())}</button>
+      </div></div>`;
+  }
+  draw();
+  bd.addEventListener("input", (e) => { if (e.target.matches(".note")) sel.note = e.target.value; });
+  bd.addEventListener("click", (e) => {
+    const t = e.target.closest("button");
+    if (e.target === bd || (t && t.hasAttribute("data-close"))) return bd.remove();
+    if (!t) return;
+    if (t.dataset.opt) { sel.choices[t.dataset.opt] = t.dataset.v; draw(); }
+    else if (t.dataset.ex) { sel.extras.has(t.dataset.ex) ? sel.extras.delete(t.dataset.ex) : sel.extras.add(t.dataset.ex); draw(); }
+    else if (t.dataset.q) { sel.qty = Math.max(1, Math.min(20, sel.qty + +t.dataset.q)); draw(); }
+    else if (t.hasAttribute("data-add")) {
+      const entry = { itemId: m.id, qty: sel.qty, choices: sel.choices, extras: [...sel.extras], note: sel.note.trim() };
+      if (ed) cart[editIdx] = entry; else cart.push(entry);
+      saveCart(); bd.remove();
+      if (!ed) U.toast("✓ " + m.name + " no carrinho", "ok");
+      else openCart();
+    }
+  });
+  document.body.appendChild(bd);
+}
+
+// ---------- carrinho ----------
+function drawer(title, body, foot) {
+  const w = document.createElement("div");
+  w.className = "drawer-wrap";
+  w.innerHTML = `<aside class="drawer"><div class="modal-head"><h2>${title}</h2><button class="x" data-close>✕</button></div><div class="modal-body">${body}</div>${foot ? `<div class="modal-foot">${foot}</div>` : ""}</aside>`;
+  w.addEventListener("click", (e) => { if (e.target === w || e.target.closest("[data-close]")) w.remove(); });
+  document.body.appendChild(w);
+  return w;
+}
+function openCart() {
+  $$(".drawer-wrap").forEach((d) => d.remove());
+  if (!cart.length) return drawer("Seu pedido", `<div class="empty"><span class="e">🛒</span>Seu carrinho está vazio.<br>Toque em um prato para adicionar.</div>`);
+  const body = cart.map((c, i) => {
+    const l = cartLine(c); if (!l) return "";
+    const det = Object.values(c.choices).concat(l.extras.map((e) => "+ " + e.name));
+    return `<div class="line">${U.photo(l.m)}<div class="mid"><b>${esc(l.m.name)}</b>${det.length ? `<small>${esc(det.join(" · "))}</small>` : ""}${c.note ? `<small class="obs">Obs: ${esc(c.note)}</small>` : ""}<button class="btn small ghost" style="margin-top:6px" data-edit="${i}">Editar</button></div>
+      <div class="right"><b>${money(l.unit * c.qty)}</b><div class="qty"><button data-dq="${i}" data-d="-1">${c.qty === 1 ? "🗑" : "−"}</button><span>${c.qty}</span><button data-dq="${i}" data-d="1">+</button></div></div></div>`;
+  }).join("") + `<div class="totals"><div class="big"><span>Total do pedido</span><span>${money(cartTotal())}</span></div></div>`;
+  const w = drawer("Seu pedido", body, `<button class="btn ghost" data-close>Continuar</button><button class="btn" id="send" style="flex:1">✓ Enviar pedido</button>`);
+  w.addEventListener("click", (e) => {
+    const t = e.target.closest("button"); if (!t) return;
+    if (t.dataset.dq) {
+      const c = cart[+t.dataset.dq]; c.qty += +t.dataset.d;
+      if (c.qty < 1) cart.splice(+t.dataset.dq, 1);
+      saveCart(); openCart();
+    } else if (t.dataset.edit) { w.remove(); openItem(cart[+t.dataset.edit].itemId, +t.dataset.edit); }
+    else if (t.id === "send") sendOrder(t);
+  });
+}
+async function sendOrder(btn) {
+  btn.disabled = true; btn.textContent = "Enviando…";
+  try {
+    await Store.dispatch({ type: "PLACE_ORDER", mesa, items: cart });
+    cart = []; saveCart();
+    $$(".drawer-wrap").forEach((d) => d.remove());
+    const bd = document.createElement("div");
+    bd.className = "backdrop";
+    bd.innerHTML = `<div class="modal" style="max-width:460px"><div class="sent"><div class="check">✓</div><h2>Pedido enviado!</h2><p class="muted">A cozinha já recebeu. Você pode acompanhar em <b>🧾 Minha conta</b>.</p><button class="btn block" data-close>Voltar ao cardápio</button></div></div>`;
+    bd.onclick = (e) => { if (e.target === bd || e.target.closest("[data-close]")) bd.remove(); };
+    document.body.appendChild(bd);
+    setTimeout(() => bd.remove(), 6000);
+  } catch (e) {
+    U.toast("Não foi possível enviar: " + e.message, "err");
+    btn.disabled = false; btn.textContent = "✓ Enviar pedido";
+  }
+}
+
+// ---------- conta ----------
+const ST_LABEL = { novo: "📨 Recebido", preparo: "👩‍🍳 Preparando", pronto: "✅ Pronto", entregue: "🍽️ Entregue" };
+function openBill() {
+  $$(".drawer-wrap").forEach((d) => d.remove());
+  const b = NV.billFor(S, mesa);
+  const asked = S.calls.some((c) => !c.done && c.mesa === mesa && c.type === "conta");
+  if (!b.orders.length) return drawer("Minha conta", `<div class="empty"><span class="e">🧾</span>Nenhum pedido ainda.</div>`);
+  const body = b.orders.slice().sort((a, b) => b.ts - a.ts).map((o) => `<div class="order-block"><header><span>Pedido #${o.num} · ${U.time(o.ts)}</span><span class="badge ${o.status}">${ST_LABEL[o.status] || o.status}</span></header>
+    ${o.items.map((l) => `<div class="line" style="border:0;padding:6px 0">${U.photo(l)}<div class="mid"><b>${l.qty}× ${esc(l.name)}</b><small>${esc(U.lineDetail(l).join(" · "))}</small></div><div class="right"><b>${money(NV.lineTotal(l))}</b></div></div>`).join("")}</div>`).join("") +
+    `<div class="totals"><div><span>Subtotal</span><span>${money(b.subtotal)}</span></div><div><span>Serviço (${b.servicePct}%) · opcional</span><span>${money(b.service)}</span></div><div class="big"><span>Total</span><span>${money(b.total)}</span></div></div>`;
+  const w = drawer("Minha conta · Mesa " + mesa, body, asked ? `<div style="flex:1;text-align:center;font-weight:700;color:var(--blue)">🧾 Conta pedida! Já vamos até você.</div>` : `<button class="btn block" id="askBill">🧾 Pedir a conta</button>`);
+  const ab = $("#askBill", w);
+  if (ab) ab.onclick = async () => { await Store.dispatch({ type: "CALL", mesa, kind: "conta" }); U.toast("Conta pedida! Já vamos até você.", "ok"); openBill(); };
+}
+
+$("#btnCart").onclick = openCart;
+$("#btnBill").onclick = openBill;
+$("#btnCall").onclick = async () => {
+  await Store.dispatch({ type: "CALL", mesa, kind: "garcom" });
+  U.toast("🙋 Garçom chamado! Já vamos até você.", "ok");
+};
+
+// ---------- tela de boas-vindas ----------
+const splash = $("#splash");
+splash.onclick = () => { splash.classList.add("hidden"); U.unlockAudio(); poke(); };
+let idleT;
+function poke() {
+  clearTimeout(idleT);
+  idleT = setTimeout(() => {
+    if (!cart.length && !$(".backdrop") && !$(".drawer-wrap") && !NV.tableOrders(S, mesa).length) splash.classList.remove("hidden");
+  }, 120000);
+}
+["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, poke));
+
+// ---------- estado ----------
+Store.subscribe((s) => {
+  S = s;
+  const sig = JSON.stringify(s.menu);
+  if (sig !== menuSig) { menuSig = sig; renderMenu(); cart = cart.filter((c) => { const m = item(c.itemId); return m && m.available; }); }
+  renderCartBtn();
+  const called = s.calls.some((c) => !c.done && c.mesa === mesa && c.type === "garcom");
+  $("#btnCall").style.background = called ? "rgba(224,123,18,.9)" : "";
+  $("#btnCall span").textContent = called ? "Garçom a caminho" : "Chamar garçom";
+
+  const mine = NV.tableOrders(s, mesa);
+  for (const o of mine) {
+    if (prevStatus[o.id] && prevStatus[o.id] !== "pronto" && o.status === "pronto") U.toast("✅ Seu pedido está pronto e já vai chegar!", "ok");
+    prevStatus[o.id] = o.status;
+  }
+  if (hadOrders === null) { if (!mine.length) splash.classList.remove("hidden"); }
+  else if (hadOrders && !mine.length) {
+    $$(".drawer-wrap,.backdrop").forEach((d) => d.remove());
+    splash.querySelector(".welcome").textContent = "Obrigado pela visita! 💚";
+    splash.classList.remove("hidden");
+    setTimeout(() => (splash.querySelector(".welcome").textContent = "Seja bem-vindo!"), 15000);
+  }
+  hadOrders = mine.length > 0;
+  if ($(".drawer-wrap") && $(".drawer-wrap h2").textContent.startsWith("Minha conta")) openBill();
+});
+</script>
+</body>
+</html>

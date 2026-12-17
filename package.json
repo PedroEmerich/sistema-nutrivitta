@@ -1,0 +1,11 @@
+{
+  "name": "sistema-nutrivitta",
+  "version": "1.0.0",
+  "description": "Protótipo de sistema de pedidos por tablet para o restaurante Nutrivitta",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
