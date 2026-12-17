@@ -3,10 +3,12 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const NV = require("./public/js/logic.js");
+const NV = require("./js/logic.js");
 
 const PORT = +process.env.PORT || 3000;
-const PUB = path.join(__dirname, "public");
+const PUB = __dirname;
+// só serve arquivos do site (nada de data/, .git, server.js)
+const ALLOWED = /^\/(index|mesa|cozinha|caixa|gestao)\.html$|^\/(js|css|img)\/[\w.-]+$/;
 const DB = path.join(__dirname, "data", "db.json");
 
 let state;
@@ -72,6 +74,7 @@ http.createServer((req, res) => {
   // arquivos estáticos
   let p = decodeURIComponent(url.pathname);
   if (p.endsWith("/")) p += "index.html";
+  if (!ALLOWED.test(p)) return send(res, 404, "Não encontrado", "text/plain; charset=utf-8");
   const file = path.normalize(path.join(PUB, p));
   if (!file.startsWith(PUB)) return send(res, 403, "403", "text/plain");
   fs.readFile(file, (err, data) => {

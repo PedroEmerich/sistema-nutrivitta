@@ -33,7 +33,8 @@ O terminal mostra o endereço na rede (ex.: `http://192.168.0.10:3000`).
 Tablets, TV da cozinha e caixa precisam estar no **mesmo Wi‑Fi** e abrir esse endereço.
 Os dados ficam em `data/db.json`.
 
-**Sem servidor?** Dá para abrir os arquivos de `public/` em qualquer hospedagem estática.
+**Sem servidor?** Os arquivos do site ficam na raiz, então funciona direto no GitHub Pages
+(Settings → Pages → *Deploy from a branch* → `main` / `(root)`).
 Aí o sistema entra em *modo demonstração*: funciona entre abas do mesmo navegador
 (bom para apresentar num notebook só).
 
