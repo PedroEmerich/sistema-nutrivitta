@@ -153,7 +153,7 @@ const pages = {
     const q = mFilter.q.toLowerCase();
     const items = S.menu.items.filter((i) => (!mFilter.cat || i.cat === mFilter.cat) && (!q || i.name.toLowerCase().includes(q)));
     const off = S.menu.items.filter((i) => !i.available).length;
-    $("#page").innerHTML = `<h1>Cardápio</h1><p class="sub">${S.menu.items.length} itens · ${off} esgotado(s). Mudanças aparecem na hora nos tablets.</p>
+    $("#page").innerHTML = `<h1>Cardápio</h1><p class="sub">${S.menu.items.length} itens · ${off} esgotado(s). Mudanças aparecem na hora nos tablets. Fotos atuais são ilustrativas (<a href="creditos.html" target="_blank">créditos</a>) — troque pela foto real de cada prato.</p>
       <div class="toolbar">
         <input id="fq" placeholder="🔎 Buscar item" value="${esc(mFilter.q)}">
         <select id="fc"><option value="">Todas as categorias</option>${S.menu.categories.map((c) => `<option value="${c.id}" ${mFilter.cat === c.id ? "selected" : ""}>${c.emoji} ${esc(c.name)}</option>`).join("")}</select>
