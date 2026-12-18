@@ -1,6 +1,6 @@
 /* Base de todas as telas: sincronização, formatação, voz, som. */
 (function () {
-  const LS_KEY = "nv_state_v1";
+  const LS_KEY = "nv_state_v2";
   const listeners = [];
   const Store = { state: null, mode: "?", ready: null };
 
@@ -116,29 +116,87 @@
   U.toast = toast;
 
   // ---- voz (fala em português) ----
-  const Voice = { enabled: !!window.speechSynthesis, voice: null, rate: 0.92 };
+  // ---- voz ----
+  // 1º usa a voz natural gravada (audio/voz/*.mp3, ver js/voz.js).
+  // O que não tem gravação (ex.: observação escrita pelo cliente) usa a melhor voz pt-BR do aparelho.
+  const Voice = { enabled: true, voice: null, rate: 1 };
+  const CLIPS = window.NV_VOZ || {};
   function pickVoice() {
     if (!window.speechSynthesis) return;
-    const vs = speechSynthesis.getVoices();
-    Voice.voice = vs.find((v) => /pt[-_]BR/i.test(v.lang) && /google|luciana|francisca|maria/i.test(v.name)) || vs.find((v) => /pt[-_]BR/i.test(v.lang)) || vs.find((v) => /^pt/i.test(v.lang)) || null;
+    const vs = speechSynthesis.getVoices().filter((v) => /^pt/i.test(v.lang));
+    const score = (v) => (/pt[-_]BR/i.test(v.lang) ? 10 : 0) + (/natural|neural|online|premium|enhanced|aprimorad/i.test(v.name) ? 8 : 0) +
+      (/google/i.test(v.name) ? 5 : 0) + (/francisca|thalita|luciana|camila|vitoria|vitória|brenda|leila/i.test(v.name) ? 4 : 0) + (v.localService ? 0 : 1);
+    vs.sort((x, y) => score(y) - score(x));
+    Voice.list = vs;
+    const want = localStorage.getItem("nv_voice");
+    Voice.voice = vs.find((v) => v.name === want) || vs[0] || null;
   }
+  Voice.list = [];
+  Voice.setVoice = (name) => { localStorage.setItem("nv_voice", name); pickVoice(); };
   if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-  Voice.say = (text, opts) => {
-    if (!window.speechSynthesis) { toast("Este aparelho não tem voz", "err"); return; }
-    opts = opts || {};
-    if (opts.interrupt !== false) speechSynthesis.cancel();
-    const chunks = String(text).split(/(?<=[.!?])\s+/).filter(Boolean);
-    chunks.forEach((c, i) => {
-      const u = new SpeechSynthesisUtterance(c);
-      u.lang = "pt-BR";
-      if (Voice.voice) u.voice = Voice.voice;
-      u.rate = Voice.rate;
-      if (opts.onstart && i === 0) u.onstart = opts.onstart;
-      if (opts.onend && i === chunks.length - 1) u.onend = opts.onend;
+  const cache = {};
+  function clipFor(t) {
+    const k = String(t).trim();
+    const f = CLIPS[k] || CLIPS[k.replace(/[.!]+$/, "")];
+    if (!f) return null;
+    return cache[f] || (cache[f] = new Audio("audio/voz/" + f + ".mp3"));
+  }
+  Voice.has = (t) => !!(CLIPS[String(t).trim()] || CLIPS[String(t).trim().replace(/[.!]+$/, "")]);
+  let run = 0;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let curDone = null;
+  function playClip(a, id) {
+    return new Promise((res) => {
+      if (id !== run) return res();
+      curDone = res;
+      try { a.currentTime = 0; } catch (e) {}
+      a.onended = res; a.onerror = res;
+      const p = a.play(); if (p && p.catch) p.catch(res);
+    });
+  }
+  function ttsSay(text, id) {
+    return new Promise((res) => {
+      if (!window.speechSynthesis || id !== run) return res();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "pt-BR"; if (Voice.voice) u.voice = Voice.voice; u.rate = Voice.rate; u.pitch = 1;
+      u.onend = res; u.onerror = res;
       speechSynthesis.speak(u);
     });
+  }
+  // parts: texto ou lista de pedaços. "|" = pausa entre frases.
+  let chain = Promise.resolve();
+  Voice.say = (parts, opts) => {
+    opts = opts || {};
+    if (!Array.isArray(parts)) parts = [parts];
+    if (opts.interrupt !== false) Voice.stop();
+    const id = run;
+    const go = async () => {
+      if (id !== run) return;
+      if (opts.onstart) opts.onstart();
+      let buf = [];
+      const flush = async () => { if (buf.length) { const t = buf.map((x) => String(x).trim().replace(/[.,]$/, "")).reduce((acc, x, i, a) => acc + x + (i === a.length - 1 ? (/[!?]$/.test(x) ? "" : ".") : a[i + 1] === "e" || /[!?]$/.test(x) || /^(um|uma|dois|duas|três|quatro|cinco|seis|sete|oito|nove|dez|\d+|com adicional de|e|para|mesa)$/i.test(x) ? " " : ", "), ""); buf = []; await ttsSay(t, id); } };
+      for (const raw of parts) {
+        if (id !== run) break;
+        if (raw === "|") { await flush(); await wait(320); continue; }
+        if (raw == null || raw === "") continue;
+        const a = clipFor(raw);
+        if (a) { await flush(); await playClip(a, id); await wait(60); }
+        else buf.push(String(raw));
+      }
+      await flush();
+      if (opts.onend && id === run) opts.onend();
+    };
+    chain = (opts.interrupt === false ? chain : Promise.resolve()).then(go, go);
+    return chain;
   };
-  Voice.stop = () => window.speechSynthesis && speechSynthesis.cancel();
+  Voice.stop = () => {
+    run++;
+    if (curDone) { const d = curDone; curDone = null; d(); }
+    Object.values(cache).forEach((a) => { try { a.pause(); } catch (e) {} });
+    if (window.speechSynthesis) speechSynthesis.cancel();
+  };
+  // pré-carrega as frases mais usadas
+  Voice.preload = (list) => list.forEach((t) => { const a = clipFor(t); if (a) a.preload = "auto"; });
   window.Voice = Voice;
 
   // ---- som (campainha) ----

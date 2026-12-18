@@ -405,3 +405,8 @@ details.tbl-view summary { cursor: pointer; color: var(--muted); font-size: .8re
   .picker { grid-template-columns: 1fr; }
   .tab-top .tbtn span { display: none; }
 }
+
+.v-tip { color: #cfd6bf; margin: 0 4px; line-height: 1.4; }
+.h-voice { display: block; width: 100%; text-align: left; padding: 16px; font-size: 1.15rem; font-weight: 700; border: 0; cursor: pointer; }
+.h-voice small { color: #7a7f6a; font-weight: 500; margin-left: 6px; }
+.h-voice.on { background: #dff0d0; outline: 3px solid #6aa84f; }

@@ -13,6 +13,7 @@
   <span class="grow"></span>
   <button class="kds-ctl" id="readAll" title="Ler todos os pedidos"><span class="e">📢</span> Ler todos</button>
   <button class="kds-ctl" id="autoVoice" title="Falar sozinho quando chegar pedido"><span class="e">🔊</span> <span id="autoTxt">Voz</span></button>
+  <button class="kds-ctl" id="voiceBtn" title="Escolher a voz"><span class="e">🗣️</span> Voz</button>
   <button class="kds-ctl" id="histBtn" title="Pedidos já feitos"><span class="e">🕘</span> Histórico</button>
   <span class="kds-clock" id="clock"></span>
 </header>
@@ -32,6 +33,7 @@
 <script src="js/menu.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/photos.js"></script>
+<script src="js/voz.js"></script>
 <script src="js/app.js"></script>
 <script>
 const { $, $$, esc } = U;
@@ -43,19 +45,26 @@ let talkingId = null;
 
 // ---------- texto falado ----------
 const NUM = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"];
-function qtyWord(n) { return n <= 10 ? NUM[n] : String(n); }
-function who(o) { return o.mesa === "balcao" ? "Balcão" + (o.customer ? ", para " + o.customer : "") : "Mesa " + o.mesa; }
+const NUM_F = { 1: "uma", 2: "duas" };
+// "uma salada", "um suco"
+function fem(name) {
+  const w = String(name).trim().split(/\s+/)[0].toLowerCase();
+  if (/^(matcha|kids|smoothie|gin|aperol|mojito|açaí|acai)$/.test(w)) return false;
+  return /(a|ção|gem)$/.test(w);
+}
+function qtyWord(n, f) { return n <= 10 ? (f && NUM_F[n]) || NUM[n] : String(n); }
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+function who(o) { return o.mesa === "balcao" ? ["Balcão"].concat(o.customer ? ["para", o.customer] : []) : ["Mesa " + o.mesa]; }
 function lineSpeech(l) {
-  let t = qtyWord(l.qty) + ", " + l.name + ".";
-  const ch = Object.values(l.choices || {});
-  if (ch.length) t += " " + ch.join(", ") + ".";
-  if (l.extras && l.extras.length) t += " Com adicional de " + l.extras.map((e) => e.name).join(" e ") + ".";
-  if (l.note) t += " Atenção! " + l.note + ".";
+  const t = [qtyWord(l.qty, fem(l.name)), l.name];
+  Object.values(l.choices || {}).forEach((c) => t.push(c));
+  if (l.extras && l.extras.length) { t.push("Com adicional de"); l.extras.forEach((e, i) => { if (i) t.push("e"); t.push(e.name); }); }
+  if (l.note) t.push("|", "Atenção!", l.note);
+  t.push("|");
   return t;
 }
 function orderSpeech(o) {
-  const n = o.items.reduce((s, l) => s + l.qty, 0);
-  return "Pedido para " + who(o) + ". " + (n > 1 ? qtyWord(n) + " itens. " : "") + o.items.map(lineSpeech).join(" ");
+  return who(o).concat(["|"], ...o.items.map(lineSpeech));
 }
 function speakOrder(o) {
   talkingId = o.id;
@@ -149,12 +158,12 @@ document.addEventListener("click", async (e) => {
   if (e.target.closest("[data-done]")) {
     box.classList.add("leaving");
     U.chime("ok");
-    Voice.say(who(o) + ". Pronto!");
+    Voice.say(who(o).concat(["Pronto!"]));
     setTimeout(() => Store.dispatch({ type: "SET_STATUS", id: o.id, status: "pronto" }), 250);
     return;
   }
   if (e.target.closest("[data-back]")) {
-    Voice.say(who(o) + ". Voltou para a tela.");
+    Voice.say(who(o).concat(["Voltou para a tela."]));
     await Store.dispatch({ type: "SET_STATUS", id: o.id, status: "novo" });
     return;
   }
@@ -165,9 +174,31 @@ $("#autoVoice").onclick = () => { autoVoice = !autoVoice; localStorage.setItem("
 $("#readAll").onclick = () => {
   const list = pending();
   if (!list.length) return Voice.say("Nenhum pedido.");
-  Voice.say((list.length > 1 ? qtyWord(list.length) + " pedidos. " : "") + list.map(orderSpeech).join(" "));
+  Voice.say((list.length > 1 ? [cap(qtyWord(list.length)) + " pedidos.", "|"] : []).concat(...list.map(orderSpeech)));
 };
 $("#histBtn").onclick = () => { $("#hist").classList.toggle("hidden"); $("#histBtn").classList.toggle("on", !$("#hist").classList.contains("hidden")); renderHist(); };
+$("#voiceBtn").onclick = () => {
+  const old = $("#voices"); if (old) { old.remove(); return; }
+  const box = document.createElement("div");
+  box.id = "voices"; box.className = "kds-hist";
+  const rec = Object.keys(window.NV_VOZ || {}).length;
+  const vs = Voice.list || [];
+  box.innerHTML = `<div class="kds-hist-h"><span class="e">🗣️</span> Escolher a voz <span class="grow"></span><button class="x" data-x>✕</button></div>
+    <div class="kds-hist-list">
+      ${rec ? `<p class="v-tip">Pratos e mesas usam voz natural gravada. A voz abaixo só fala observações escritas.</p>` : ""}
+      ${vs.length ? `<p class="v-tip">Toque numa voz para ouvir. A primeira é a recomendada para este aparelho.</p>` : ""}
+      ${vs.length ? vs.map((v, i) => `<button class="h-row h-voice ${Voice.voice && Voice.voice.name === v.name ? "on" : ""}" data-v="${i}">${Voice.voice && Voice.voice.name === v.name ? "✅" : "🔈"} ${esc(v.name)} <small>${esc(v.lang)}</small></button>`).join("")
+        : `<p class="v-tip">Este aparelho não tem voz em português instalada. No Android: Configurações → Idioma → Saída de voz → Google → instalar Português (Brasil).</p>`}
+    </div>`;
+  box.onclick = (e) => {
+    if (e.target.closest("[data-x]")) return box.remove();
+    const b = e.target.closest("[data-v]"); if (!b) return;
+    Voice.setVoice(vs[+b.dataset.v].name);
+    Voice.say(["Mesa 5", "uma", "Salada Caesar", "Atenção!", "sem croutons"]);
+    box.remove(); $("#voiceBtn").click();
+  };
+  document.body.appendChild(box);
+};
 $("#histClose").onclick = () => { $("#hist").classList.add("hidden"); $("#histBtn").classList.remove("on"); };
 $("#gate").onclick = () => {
   U.unlockAudio();
@@ -190,7 +221,7 @@ Store.subscribe((s) => {
     if (news.length) {
       news.forEach((o) => fresh.add(o.id));
       U.chime("new");
-      if (autoVoice) setTimeout(() => Voice.say("Pedido novo! " + news.map(orderSpeech).join(" "), { interrupt: false }), 900);
+      if (autoVoice) setTimeout(() => Voice.say(["Pedido novo!", "|"].concat(...news.map(orderSpeech)), { interrupt: false }), 900);
     }
   }
   render();

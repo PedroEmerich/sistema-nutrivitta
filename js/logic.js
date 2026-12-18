@@ -166,7 +166,7 @@
     },
     SETTINGS(state, a) {
       const p = a.patch || {};
-      if ("tables" in p) state.settings.tables = Math.max(1, Math.min(60, parseInt(p.tables, 10) || 12));
+      if ("tables" in p) state.settings.tables = Math.max(1, Math.min(60, parseInt(p.tables, 10) || 15));
       if ("servicePct" in p) state.settings.servicePct = Math.max(0, Math.min(30, +p.servicePct || 0));
     },
     RESET(state, a, ts) {
@@ -201,7 +201,7 @@
     const state = {
       version: 1, seq: 0, orderDay: "", orderNum: 0,
       menu: clone(MENU),
-      settings: { tables: 12, servicePct: 10, name: "Nutrivitta" },
+      settings: { tables: 15, servicePct: 10, name: "Nutrivitta" },
       orders: [], calls: [], payments: [], openTables: {}, lastEvent: null,
     };
     if (empty) return state;

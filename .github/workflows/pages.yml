@@ -25,7 +25,7 @@ jobs:
       - name: Separar só os arquivos do site
         run: |
           mkdir _site
-          cp -r index.html demo.html creditos.html img mesa.html cozinha.html caixa.html gestao.html css js _site/
+          cp -r index.html demo.html creditos.html img audio mesa.html cozinha.html caixa.html gestao.html css js _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
