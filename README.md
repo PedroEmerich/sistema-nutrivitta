@@ -60,3 +60,9 @@ toque na foto do item e envie uma foto real — ela aparece na hora no tablet e 
 - Banco de dados de verdade e backup na nuvem.
 - Emissão de NFC-e e integração com maquininha/Pix.
 - Impressora térmica na cozinha/bar.
+
+
+## ☁️ Vários aparelhos pela internet (Google Planilhas)
+
+Sem servidor: o site fica no GitHub Pages e os dados numa planilha do Google com Apps Script.
+Passo a passo em [`apps-script/COMO-INSTALAR.md`](apps-script/COMO-INSTALAR.md). Depois é só colar a URL em `js/config.js`.

@@ -25,6 +25,48 @@
     });
   }
 
+  // ---- modo nuvem (Google Apps Script + Planilhas): vários aparelhos pela internet ----
+  // Endereço vem de js/config.js (NV_NUVEM) ou do link ?nuvem=URL (fica salvo no aparelho). ?nuvem=off desliga.
+  function cloudUrl() {
+    const q = new URLSearchParams(location.search).get("nuvem");
+    if (q === "off") { localStorage.removeItem("nv_nuvem"); localStorage.setItem("nv_nuvem_off", "1"); return ""; }
+    if (q && /^https:\/\/script\.google(usercontent)?\.com\//.test(q)) { localStorage.setItem("nv_nuvem", q); localStorage.removeItem("nv_nuvem_off"); }
+    if (localStorage.getItem("nv_nuvem_off")) return "";
+    return localStorage.getItem("nv_nuvem") || window.NV_NUVEM || "";
+  }
+  Store.cloudUrl = cloudUrl();
+  let cloudBusy = 0, cloudTimer = null;
+  async function cloudGet(op) {
+    const r = await fetch(Store.cloudUrl + "?op=" + op + "&t=" + Date.now(), { cache: "no-store", redirect: "follow" });
+    if (!r.ok) throw new Error("nuvem " + r.status);
+    return r.json();
+  }
+  function takeCloud(j) {
+    if (j && j.state && (!Store.state || j.state.version >= (Store.state.version || 0) || cloudBusy === 0)) {
+      Store.state = j.state; emit();
+    }
+  }
+  async function cloudPoll() {
+    clearTimeout(cloudTimer);
+    try {
+      if (!cloudBusy) {
+        const v = await cloudGet("v");
+        if (!Store.state || v.version !== Store.state.version) { const j = await cloudGet("state"); if (!cloudBusy) takeCloud(j); }
+      }
+      setConn(true);
+    } catch (e) { setConn(false); }
+    cloudTimer = setTimeout(cloudPoll, document.hidden ? 6000 : 2000);
+  }
+  function startCloud() {
+    if (!Store.cloudUrl) return Promise.reject();
+    return cloudGet("state").then((j) => {
+      Store.mode = "nuvem";
+      Store.state = j.state;
+      cloudTimer = setTimeout(cloudPoll, 2000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) cloudPoll(); });
+    }).catch((e) => { console.warn("nuvem indisponível", e); toast("Sem conexão com a nuvem — usando modo demonstração", "err"); throw e; });
+  }
+
   // ---- modo demo local (abas do mesmo navegador) ----
   let bc = null;
   function loadLocal() {
@@ -53,6 +95,25 @@
       if (!j.ok) throw new Error(j.error);
       return j;
     }
+    if (Store.mode === "nuvem") {
+      // mostra na hora (otimista) e confirma na nuvem
+      action.ts = Date.now();
+      try { const tmp = NV.clone(Store.state); NV.reduce(tmp, Object.assign({}, action)); Store.state = tmp; emit(); } catch (e) {}
+      cloudBusy++;
+      try {
+        const r = await fetch(Store.cloudUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(action), redirect: "follow" });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error);
+        cloudBusy--;
+        Store.state = j.state; emit(); setConn(true);
+        return j;
+      } catch (e) {
+        cloudBusy--;
+        setConn(false); toast("Não salvou na nuvem. Tente de novo.", "err");
+        cloudPoll();
+        throw e;
+      }
+    }
     const s = loadLocal() || Store.state;
     action.ts = Date.now();
     NV.reduce(s, action);
@@ -63,7 +124,7 @@
     return { ok: true };
   };
 
-  Store.ready = startServer().catch(startLocal).then(() => emit());
+  Store.ready = startCloud().catch(startServer).catch(startLocal).then(() => emit());
   window.Store = Store;
 
   function setConn(ok) {
@@ -222,7 +283,7 @@
     if (n.classList && n.classList.contains("backdrop")) setTimeout(() => n.classList.add("drawn"), 250);
   }))).observe(document.documentElement, { childList: true, subtree: true });
 
-  U.modeBadge = () => Store.mode === "servidor" ? "🟢 Conectado ao servidor" : "🟡 Modo demonstração · dados salvos neste navegador";
+  U.modeBadge = () => Store.mode === "nuvem" ? "🟢 Conectado na nuvem · todos os aparelhos juntos" : Store.mode === "servidor" ? "🟢 Conectado ao servidor" : "🟡 Modo demonstração · dados salvos neste navegador";
 
   window.U = U;
 })();

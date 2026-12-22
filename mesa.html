@@ -34,6 +34,7 @@
 <script src="js/menu.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/photos.js"></script>
+<script src="js/config.js"></script>
 <script src="js/app.js"></script>
 <script>
 const { $, $$, esc, money } = U;
@@ -223,7 +224,7 @@ function openBill() {
   if (!b.orders.length) return drawer("Minha conta", `<div class="empty"><span class="e">🧾</span>Nenhum pedido ainda.</div>`);
   const body = b.orders.slice().sort((a, b) => b.ts - a.ts).map((o) => `<div class="order-block"><header><span>Pedido #${o.num} · ${U.time(o.ts)}</span><span class="badge ${o.status}">${ST_LABEL[o.status] || o.status}</span></header>
     ${o.items.map((l) => `<div class="line" style="border:0;padding:6px 0">${U.photo(l)}<div class="mid"><b>${l.qty}× ${esc(l.name)}</b><small>${esc(U.lineDetail(l).join(" · "))}</small></div><div class="right"><b>${money(NV.lineTotal(l))}</b></div></div>`).join("")}</div>`).join("") +
-    `<div class="totals"><div><span>Subtotal</span><span>${money(b.subtotal)}</span></div><div><span>Serviço (${b.servicePct}%) · opcional</span><span>${money(b.service)}</span></div><div class="big"><span>Total</span><span>${money(b.total)}</span></div></div>`;
+    `<div class="totals"><div><span>Subtotal</span><span>${money(b.subtotal)}</span></div><div><span>Serviço (${b.servicePct}%)</span><span>${money(b.service)}</span></div><div class="big"><span>Total</span><span>${money(b.total)}</span></div></div>`;
   const w = drawer("Minha conta · Mesa " + mesa, body, asked ? `<div style="flex:1;text-align:center;font-weight:700;color:var(--blue)">🧾 Conta pedida! Já vamos até você.</div>` : `<button class="btn block" id="askBill">🧾 Pedir a conta</button>`);
   const ab = $("#askBill", w);
   if (ab) ab.onclick = async () => { await Store.dispatch({ type: "CALL", mesa, kind: "conta" }); U.toast("Conta pedida! Já vamos até você.", "ok"); openBill(); };
