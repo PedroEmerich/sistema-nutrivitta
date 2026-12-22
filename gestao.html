@@ -21,6 +21,7 @@
     <div class="brand"><span id="logo"></span><div>Nutrivitta<small>GESTÃO</small></div></div>
     <button data-page="painel" class="on">📊 Painel</button>
     <button data-page="cardapio">📖 Cardápio</button>
+    <button data-page="estoque">📦 Estoque</button>
     <button data-page="vendas">💰 Vendas</button>
     <button data-page="cozinha">👩‍🍳 Cozinha</button>
     <button data-page="config">⚙️ Configurações</button>
@@ -86,6 +87,60 @@ document.addEventListener("mousemove", (e) => {
   tip.classList.remove("hidden");
 });
 
+// ---------- estoque ----------
+const fmtQ = (q, u) => (u === "un" ? Math.round(q) : (+q).toLocaleString("pt-BR", { maximumFractionDigits: u === "kg" || u === "L" ? 2 : 0 })) + " " + u;
+function stockNote(i) {
+  if (i.autoOff) return ' · <span class="st-off">sem ingrediente</span>';
+  if (!(i.recipe || []).length) return "";
+  const n = NV.canMake(S, i);
+  return n <= 5 ? ` · <span class="st-low">dá p/ ${n}</span>` : "";
+}
+// consumo médio por dia (últimos 7 dias de vendas × ficha técnica atual)
+function stockStats() {
+  const ings = (S.stock && S.stock.ingredients) || [];
+  const from = startOfDay(Date.now()) - 6 * DAY;
+  const use = {};
+  const byId = {}; S.menu.items.forEach((m) => (byId[m.id] = m));
+  S.payments.filter((p) => p.ts >= from).forEach((p) => p.items.forEach((l) => { const m = byId[l.itemId]; (m && m.recipe || []).forEach((r) => { use[r.ing] = (use[r.ing] || 0) + r.qty * l.qty; }); }));
+  const dishes = {}; S.menu.items.forEach((m) => (m.recipe || []).forEach((r) => (dishes[r.ing] = (dishes[r.ing] || []).concat(m.name))));
+  return ings.map((g) => {
+    const perDay = (use[g.id] || 0) / 7;
+    const days = perDay > 0 ? g.qty / perDay : Infinity;
+    const lvl = g.qty <= 0 ? "crit" : g.qty < g.min ? "late" : days < 2 ? "warn" : "ok";
+    return { g, perDay, days, lvl, dishes: dishes[g.id] || [] };
+  });
+}
+const lvlName = { crit: "Acabou", late: "Abaixo do mínimo", warn: "Acaba logo", ok: "OK" };
+const daysTxt = (d) => (d === Infinity ? "—" : d < 1 ? "menos de 1 dia" : Math.floor(d) + " dia" + (Math.floor(d) > 1 ? "s" : ""));
+function editIng(g) {
+  const isNew = !g; g = g || { name: "", unit: "kg", qty: 0, min: 0 };
+  const bd = document.createElement("div");
+  bd.className = "backdrop";
+  bd.innerHTML = `<div class="modal" style="max-width:480px"><div class="modal-head"><h2>${isNew ? "Novo ingrediente" : "Editar ingrediente"}</h2><button class="x" data-x>✕</button></div>
+    <div class="modal-body edit-item">
+      <label class="field">Nome<input id="gName" value="${esc(g.name)}" maxlength="60" placeholder="ex.: Salmão (filé)"></label>
+      <div class="row2"><label class="field">Unidade<select id="gUnit">${NV.UNITS.map((u) => `<option ${u === g.unit ? "selected" : ""}>${u}</option>`).join("")}</select></label>
+      <label class="field">Quantidade em estoque<input id="gQty" type="number" min="0" step="any" value="${g.qty}"></label></div>
+      <label class="field">Estoque mínimo <small class="muted">(abaixo disso avisa para comprar)</small><input id="gMin" type="number" min="0" step="any" value="${g.min}"></label>
+      <button class="btn" id="gSave">${isNew ? "Cadastrar" : "Salvar"}</button></div></div>`;
+  bd.onclick = (e) => { if (e.target === bd || e.target.closest("[data-x]")) bd.remove(); };
+  document.body.appendChild(bd);
+  $("#gName", bd).focus();
+  $("#gSave", bd).onclick = async () => {
+    const d = { name: $("#gName", bd).value.trim(), unit: $("#gUnit", bd).value, qty: $("#gQty", bd).value, min: $("#gMin", bd).value };
+    if (!d.name) return U.toast("Coloque um nome", "err");
+    await Store.dispatch(isNew ? { type: "ING_ADD", ing: d } : { type: "ING_UPDATE", id: g.id, patch: d });
+    bd.remove(); U.toast("Estoque salvo", "ok");
+  };
+}
+function addIng(g) {
+  const v = prompt(`Entrada de ${g.name} (${g.unit}). Quanto chegou?`, g.unit === "un" ? "10" : "1");
+  if (v == null) return;
+  const n = parseFloat(String(v).replace(",", "."));
+  if (!(n > 0)) return U.toast("Número inválido", "err");
+  Store.dispatch({ type: "ING_UPDATE", id: g.id, patch: { add: n } }).then(() => U.toast(`+${fmtQ(n, g.unit)} de ${g.name}`, "ok"));
+}
+
 // ---------- páginas ----------
 const pages = {
   painel() {
@@ -145,6 +200,10 @@ const pages = {
           <h3 style="margin-top:18px">Formas de pagamento <small>14 dias</small></h3>
           ${hbars(Object.keys(U.methodName).map((m) => ({ label: U.methodIcon[m] + " " + U.methodName[m], value: methods[m] || 0, text: Math.round(((methods[m] || 0) / methTot) * 100) + "%" })), money)}
         </div>
+        ${(() => { const al = stockStats().filter((r) => r.lvl !== "ok").sort((a, b) => ({ crit: 0, late: 1, warn: 2 }[a.lvl] - { crit: 0, late: 1, warn: 2 }[b.lvl]) || a.days - b.days); const off = S.menu.items.filter((m) => m.autoOff);
+          return `<div class="panel w12 stock-alert"><h3>📦 Estoque: precisa comprar <small>${al.length ? al.length + " ingrediente(s) pedindo atenção" : "tudo em dia"}</small><button class="btn small ghost" data-gopage="estoque" style="margin-left:auto">Ver estoque →</button></h3>
+            ${al.length ? `<div class="sa-list">${al.slice(0, 8).map((r) => `<div class="sa-item ${r.lvl}"><b>${esc(r.g.name)}</b><span>${fmtQ(r.g.qty, r.g.unit)} <small>(mín. ${fmtQ(r.g.min, r.g.unit)})</small></span><span class="kq-tag ${r.lvl}">${lvlName[r.lvl]}${r.lvl !== "crit" && r.days !== Infinity ? " · dura " + daysTxt(r.days) : ""}</span></div>`).join("")}</div>` : '<p class="muted">Nenhum ingrediente acabando. 👍</p>'}
+            ${off.length ? `<p class="rc-warn" style="margin-top:10px">⚠️ Fora do cardápio por falta de ingrediente: ${esc(off.map((m) => m.name).join(", "))}</p>` : ""}</div>`; })()}
         <div class="panel w6"><h3>Mais vendidos <small>14 dias · por quantidade</small></h3>${hbars(top.map((t) => ({ label: t.name, value: t.qty, text: t.qty + " un", tip: t.name + " · " + money(t.total) })), (v) => v + " unidades")}</div>
         <div class="panel w6"><h3>Faturamento por categoria <small>14 dias</small></h3>${hbars(catRows.map(([c, v]) => ({ label: catName(c), value: v })), money)}</div>
         <div class="panel w12"><h3>Movimento por hora <small>média por dia, últimos 14 dias</small></h3><div id="chHours"></div></div>
@@ -172,7 +231,7 @@ const pages = {
       <table class="tbl-data menu-tbl"><thead><tr><th>Foto</th><th>Item</th><th>Preço</th><th>Ativo</th><th style="text-align:right">Ações</th></tr></thead><tbody>
       ${items.map((i) => `<tr data-id="${i.id}" class="${i.available ? "" : "off"}">
         <td>${U.photo(i)}</td>
-        <td><b>${esc(i.name)}</b><br><small class="muted">${esc(catName(i.cat))}${i.tags && i.tags.includes("destaque") ? " · ⭐ destaque" : ""}${typeof i.stock === "number" ? ` · 📦 ${i.stock} em estoque` : ""}</small></td>
+        <td><b>${esc(i.name)}</b><br><small class="muted">${esc(catName(i.cat))}${i.tags && i.tags.includes("destaque") ? " · ⭐ destaque" : ""}${stockNote(i)}</small></td>
         <td style="font-weight:700;white-space:nowrap">${money(i.price)}</td>
         <td><button class="toggle ${i.available ? "on" : ""}" data-toggle aria-label="Ativo"></button></td>
         <td style="white-space:nowrap;text-align:right"><button class="btn small" data-edit>✏️ Editar</button> <button class="btn small ghost" data-del title="Excluir">🗑 Excluir</button></td>
@@ -203,9 +262,37 @@ const pages = {
     $("#pdf").onclick = () => salesPdf(ps, from, tot, serv);
   },
 
+  estoque() {
+    const rows = stockStats();
+    const q = (mFilter.sq || "").toLowerCase();
+    const shown = rows.filter((r) => !q || r.g.name.toLowerCase().includes(q)).sort((a, b) => ({ crit: 0, late: 1, warn: 2, ok: 3 }[a.lvl] - { crit: 0, late: 1, warn: 2, ok: 3 }[b.lvl]) || a.days - b.days || a.g.name.localeCompare(b.g.name));
+    const cnt = (l) => rows.filter((r) => r.lvl === l).length;
+    const offDishes = S.menu.items.filter((m) => m.autoOff);
+    $("#page").innerHTML = `<h1>Estoque</h1><p class="sub">Cadastre os ingredientes. Cada pedido baixa sozinho pela ficha técnica do prato (📖 Cardápio → ✏️ Editar).</p>
+      <div class="kpis">
+        <div class="kpi-tile"><div class="l">Ingredientes</div><div class="v">${rows.length}</div><div class="d">cadastrados</div></div>
+        <div class="kpi-tile ${cnt("crit") ? "bad" : ""}"><div class="l">Acabou</div><div class="v">${cnt("crit")}</div><div class="d">estoque zerado</div></div>
+        <div class="kpi-tile ${cnt("late") ? "bad" : ""}"><div class="l">Abaixo do mínimo</div><div class="v">${cnt("late")}</div><div class="d">precisa comprar</div></div>
+        <div class="kpi-tile"><div class="l">Acaba em até 2 dias</div><div class="v">${cnt("warn")}</div><div class="d">pelo consumo da semana</div></div>
+        <div class="kpi-tile ${offDishes.length ? "bad" : ""}"><div class="l">Pratos parados</div><div class="v">${offDishes.length}</div><div class="d">${offDishes.length ? esc(offDishes.slice(0, 3).map((m) => m.name).join(", ")) : "por falta de ingrediente"}</div></div>
+      </div>
+      <div class="toolbar"><input id="sq" placeholder="🔎 Buscar ingrediente" value="${esc(mFilter.sq || "")}"><span style="flex:1"></span><button class="btn" id="addIng">＋ Novo ingrediente</button></div>
+      <div class="panel w12" style="padding:0;overflow:auto;max-height:calc(100vh - 330px)">
+      <table class="tbl-data ing-tbl"><thead><tr><th>Ingrediente</th><th>Em estoque</th><th>Mínimo</th><th>Situação</th><th>Gasto por dia</th><th>Dura</th><th>Usado em</th><th style="text-align:right">Ações</th></tr></thead><tbody>
+      ${shown.map((r) => `<tr data-gid="${r.g.id}" class="${r.lvl}">
+        <td><b>${esc(r.g.name)}</b></td><td style="font-weight:800;white-space:nowrap">${fmtQ(r.g.qty, r.g.unit)}</td><td class="muted" style="white-space:nowrap">${fmtQ(r.g.min, r.g.unit)}</td>
+        <td><span class="kq-tag ${r.lvl}">${lvlName[r.lvl]}</span></td>
+        <td style="white-space:nowrap">${r.perDay ? fmtQ(r.perDay, r.g.unit) : "—"}</td><td style="white-space:nowrap">${daysTxt(r.days)}</td>
+        <td><small class="muted" title="${esc(r.dishes.join(", "))}">${r.dishes.length ? r.dishes.length + " prato(s)" : "nenhum"}</small></td>
+        <td style="white-space:nowrap;text-align:right"><button class="btn small" data-gadd>＋ Entrada</button> <button class="btn small ghost" data-gedit>✏️ Editar</button> <button class="btn small ghost" data-gdel>🗑</button></td></tr>`).join("") || '<tr><td colspan="8" class="muted">Nenhum ingrediente.</td></tr>'}
+      </tbody></table></div>`;
+    $("#sq").oninput = (e) => { mFilter.sq = e.target.value; render(); const f = $("#sq"); f.focus(); f.setSelectionRange(f.value.length, f.value.length); };
+    $("#addIng").onclick = () => editIng(null);
+  },
+
   cozinha() {
     const now = Date.now(), t0 = startOfDay(now);
-    const mins = (a, b) => (b - a) / 60000;
+    const mins = (a, b) => Math.max(0, (b - a) / 60000);
     const fmtM = (m) => (m >= 60 ? Math.floor(m / 60) + "h" + String(Math.round(m % 60)).padStart(2, "0") : Math.round(m) + " min");
     const who = (o) => (o.mesa === "balcao" ? "Balcão" + (o.customer ? " · " + o.customer : "") : "Mesa " + o.mesa);
     const queue = S.orders.filter((o) => o.status === "novo" || o.status === "preparo").sort((a, b) => a.ts - b.ts);
@@ -228,10 +315,6 @@ const pages = {
     const byItem = {};
     done.forEach((o) => o.items.forEach((l) => { const k = l.name; (byItem[k] = byItem[k] || []).push(mins(o.ts, o.readyAt)); }));
     const slowItems = Object.entries(byItem).filter(([, v]) => v.length >= 1).map(([k, v]) => ({ label: k, value: v.reduce((a, b) => a + b, 0) / v.length, n: v.length })).sort((a, b) => b.value - a.value).slice(0, 8);
-    const stockItems = S.menu.items.filter((i) => typeof i.stock === "number").sort((a, b) => a.stock - b.stock);
-    const noStock = S.menu.items.filter((i) => typeof i.stock !== "number");
-    const offItems = S.menu.items.filter((i) => !i.available);
-    const stLvl = (n) => (n === 0 ? ["crit", "Esgotado"] : n <= 5 ? ["warn", "Baixo"] : ["ok", "OK"]);
 
     $("#page").innerHTML = `<h1>Cozinha</h1><p class="sub">Acompanhe a cozinha ao vivo, sem sair da gestão. Atualiza sozinho.</p>
       ${crit.length ? `<div class="kc-alert">🚨 <b>${crit.length} pedido(s) com mais de 40 min!</b> ${crit.map((o) => `${esc(who(o))} (${fmtM(mins(o.ts, now))})`).join(" · ")} — vale ir cobrar.</div>` : ""}
@@ -252,22 +335,12 @@ const pages = {
         </div>
         <div class="panel w4"><h3>Pratos que mais demoram <small>hoje · média</small></h3>${hbars(slowItems.map((r) => ({ label: r.label, value: r.value, text: fmtM(r.value), tip: r.label + " · " + r.n + " pedido(s)" })), (v) => fmtM(v))}</div>
         <div class="panel w12"><h3>Tempo médio de preparo por hora <small>hoje · linha de 20 min = limite</small></h3><div id="chPrep"></div></div>
-        <div class="panel w12"><h3>📦 Estoque <small>baixa sozinho a cada pedido · zerou, sai do cardápio</small></h3>
-          <div class="toolbar" style="margin:0 0 10px"><select id="stAddSel"><option value="">＋ Controlar estoque de outro item…</option>${noStock.map((i) => `<option value="${i.id}">${esc(i.name)}</option>`).join("")}</select>
-          ${offItems.length ? `<span class="muted" style="margin-left:auto">Fora do cardápio agora: ${offItems.length}</span>` : ""}</div>
-          ${stockItems.length ? `<table class="tbl-data stock-tbl"><thead><tr><th>Item</th><th>Situação</th><th>Quantidade</th><th></th></tr></thead><tbody>
-          ${stockItems.map((i) => { const [c, t] = stLvl(i.stock); return `<tr data-sid="${i.id}"><td>${U.photo(i)}<b>${esc(i.name)}</b></td><td><span class="kq-tag ${c}">${t}</span>${!i.available && i.stock > 0 ? ' <span class="muted">(desativado)</span>' : ""}</td>
-            <td style="white-space:nowrap"><button class="btn small ghost" data-st="-1">−</button> <input class="st-in" type="number" min="0" value="${i.stock}"> <button class="btn small ghost" data-st="1">＋</button> <button class="btn small ghost" data-st="10">＋10</button></td>
-            <td style="text-align:right"><button class="btn small ghost" data-stoff title="Parar de controlar">Parar de controlar</button></td></tr>`; }).join("")}
-          </tbody></table>` : `<p class="muted">Nenhum item com estoque controlado.</p>`}
-        </div>
       </div>`;
     const hrs = Object.keys(byH).map(Number).sort((a, b) => a - b);
     const el = $("#chPrep");
     if (hrs.length) {
       vbars(el, hrs.map((h) => { const v = byH[h].reduce((a, b) => a + b, 0) / byH[h].length; return { value: v, label: h + "h", tip: h + "h · " + byH[h].length + " pedidos", cls: v >= 20 ? "late" : "" }; }), (v) => Math.round(v) + " min");
     } else el.innerHTML = '<p class="muted">Ainda sem pedidos prontos hoje.</p>';
-    $("#stAddSel").onchange = async (e) => { if (!e.target.value) return; await Store.dispatch({ type: "MENU_UPDATE", id: e.target.value, patch: { stock: 10 } }); U.toast("Estoque ligado (10 un). Ajuste a quantidade.", "ok"); };
   },
 
   config() {
@@ -296,14 +369,15 @@ const pages = {
 
 // ---------- ações do cardápio ----------
 $("#page").addEventListener("click", async (e) => {
-  const st = e.target.closest("tr[data-sid]");
-  if (st) {
-    const m = S.menu.items.find((i) => i.id === st.dataset.sid); if (!m) return;
-    const b = e.target.closest("[data-st]");
-    if (b) await Store.dispatch({ type: "MENU_UPDATE", id: m.id, patch: { stock: Math.max(0, m.stock + +b.dataset.st) } });
-    else if (e.target.closest("[data-stoff]")) await Store.dispatch({ type: "MENU_UPDATE", id: m.id, patch: { stock: "" } });
+  const gr = e.target.closest("tr[data-gid]");
+  if (gr) {
+    const g = ((S.stock && S.stock.ingredients) || []).find((x) => x.id === gr.dataset.gid); if (!g) return;
+    if (e.target.closest("[data-gadd]")) addIng(g);
+    else if (e.target.closest("[data-gedit]")) editIng(g);
+    else if (e.target.closest("[data-gdel]")) { if (confirm("Excluir “" + g.name + "” do estoque? Ele sai da ficha técnica dos pratos.")) await Store.dispatch({ type: "ING_DELETE", id: g.id }); }
     return;
   }
+  if (e.target.closest("[data-gopage]")) { page = e.target.closest("[data-gopage]").dataset.gopage; location.hash = page; return render(); }
   const tr = e.target.closest("tr[data-id]");
   if (e.target.closest("[data-range]")) { salesRange = +e.target.closest("[data-range]").dataset.range; return render(); }
   if (!tr) return;
@@ -373,8 +447,21 @@ function resizePhoto(file) {
 }
 function editItem(m) {
   const isNew = !m;
-  const it = m || { name: "", desc: "", cat: S.menu.categories[0].id, price: 0, emoji: "", available: true, img: "", tags: [], stock: null };
+  const it = m || { name: "", desc: "", cat: S.menu.categories[0].id, price: 0, emoji: "", available: true, img: "", tags: [], recipe: [] };
   let img = it.img || "", imgChanged = false;
+  let rec = (it.recipe || []).map((r) => ({ ...r }));
+  const ings = () => (S.stock && S.stock.ingredients) || [];
+  const ingOf = (id) => ings().find((g) => g.id === id);
+  const recHtml = () => {
+    const can = NV.canMake(S, { recipe: rec });
+    return `${rec.map((r, k) => { const g = ingOf(r.ing); return `<div class="rc-row" data-rk="${k}">
+        <select data-rf="ing">${ings().map((x) => `<option value="${x.id}" ${x.id === r.ing ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+        <input data-rf="qty" type="number" min="0" step="any" value="${r.qty}"><span class="rc-u">${g ? esc(g.unit) : ""}</span>
+        <button class="btn small ghost" data-rdel title="Tirar">✕</button></div>`; }).join("") || '<p class="muted" style="margin:0">Nenhum ingrediente. Sem ficha, o estoque não baixa.</p>'}
+      <div class="rc-foot"><button class="btn small ghost" data-radd ${ings().length ? "" : "disabled"}>＋ Adicionar ingrediente</button>
+      ${rec.length ? `<span class="muted">Com o estoque de agora dá para fazer <b>${can === Infinity ? "∞" : can}</b> porção(ões).</span>` : ""}
+      ${!ings().length ? '<span class="muted">Cadastre ingredientes em 📦 Estoque.</span>' : ""}</div>`;
+  };
   const bd = document.createElement("div");
   bd.className = "backdrop";
   const prev = () => U.photo(Object.assign({}, it, { img }));
@@ -386,14 +473,26 @@ function editItem(m) {
       <label class="field">Descrição<textarea id="eDesc" rows="2" maxlength="300">${esc(it.desc || "")}</textarea></label>
       <div class="row2"><label class="field">Categoria<select id="eCat">${S.menu.categories.map((c) => `<option value="${c.id}" ${c.id === it.cat ? "selected" : ""}>${c.emoji} ${esc(c.name)}</option>`).join("")}</select></label>
       <label class="field">Preço (R$)<input id="ePrice" type="number" step="0.01" min="0" value="${(+it.price || 0).toFixed(2)}"></label></div>
-      <div class="row2"><label class="field">Estoque <small class="muted">(vazio = sem controle)</small><input id="eStock" type="number" min="0" step="1" value="${typeof it.stock === "number" ? it.stock : ""}" placeholder="sem controle"></label>
-      <label class="field">Emoji (se não tiver foto)<input id="eEmoji" value="${esc(it.emoji || "")}" maxlength="4"></label></div>
+      <label class="field">Emoji (se não tiver foto)<input id="eEmoji" value="${esc(it.emoji || "")}" maxlength="4"></label>
+      <div class="rc"><h4>🧾 Ingredientes por porção <small class="muted">(cada pedido baixa do estoque)</small></h4><div id="eRec">${recHtml()}</div></div>
+      ${it.autoOff ? '<p class="rc-warn">⚠️ Fora do cardápio por falta de ingrediente. Volta sozinho quando repor o estoque.</p>' : ""}
       <div class="ei-checks"><label><input type="checkbox" id="eOn" ${it.available ? "checked" : ""}> Ativo no cardápio</label>
       <label><input type="checkbox" id="eFeat" ${(it.tags || []).includes("destaque") ? "checked" : ""}> ⭐ Destaque</label></div>
       <button class="btn" id="eSave">${isNew ? "Adicionar ao cardápio" : "Salvar mudanças"}</button>
     </div></div>`;
   bd.onclick = (e) => { if (e.target === bd || e.target.closest("[data-x]")) bd.remove(); };
   document.body.appendChild(bd);
+  const recBox = $("#eRec", bd);
+  recBox.onclick = (e) => {
+    if (e.target.closest("[data-radd]")) { const used = new Set(rec.map((r) => r.ing)); const g = ings().find((x) => !used.has(x.id)) || ings()[0]; rec.push({ ing: g.id, qty: g.unit === "un" ? 1 : 0.1 }); recBox.innerHTML = recHtml(); }
+    const d = e.target.closest("[data-rdel]"); if (d) { rec.splice(+d.closest("[data-rk]").dataset.rk, 1); recBox.innerHTML = recHtml(); }
+  };
+  recBox.onchange = (e) => {
+    const row = e.target.closest("[data-rk]"); if (!row) return;
+    const r = rec[+row.dataset.rk];
+    if (e.target.dataset.rf === "ing") r.ing = e.target.value; else r.qty = +e.target.value || 0;
+    recBox.innerHTML = recHtml();
+  };
   const fileIn = $("#file");
   $("#eiPick", bd).onclick = () => {
     fileIn.value = "";
@@ -405,20 +504,13 @@ function editItem(m) {
     const name = $("#eName", bd).value.trim();
     if (!name) return U.toast("Coloque um nome", "err");
     const data = { name, desc: $("#eDesc", bd).value, cat: $("#eCat", bd).value, price: $("#ePrice", bd).value, emoji: $("#eEmoji", bd).value.trim(),
-      available: $("#eOn", bd).checked, featured: $("#eFeat", bd).checked, stock: $("#eStock", bd).value };
+      featured: $("#eFeat", bd).checked, recipe: rec.filter((r) => r.qty > 0) };
+    if (isNew || $("#eOn", bd).checked !== !!it.available) data.available = $("#eOn", bd).checked;
     if (isNew) await Store.dispatch({ type: "MENU_ADD", item: Object.assign(data, { img }) });
     else await Store.dispatch({ type: "MENU_UPDATE", id: it.id, patch: Object.assign(data, imgChanged ? { img } : {}) });
     bd.remove(); U.toast(isNew ? "Item adicionado" : "Item salvo", "ok");
   };
 }
-
-$("#page").addEventListener("change", async (e) => {
-  if (e.target.classList.contains("st-in")) {
-    const id = e.target.closest("tr[data-sid]").dataset.sid;
-    await Store.dispatch({ type: "MENU_UPDATE", id, patch: { stock: e.target.value === "" ? 0 : e.target.value } });
-    U.toast("Estoque atualizado", "ok");
-  }
-});
 
 function render(fromStore) {
   if (!S) return;

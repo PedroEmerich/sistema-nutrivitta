@@ -305,6 +305,27 @@
     return out;
   }
 
+  const UNITS = ["kg", "g", "L", "ml", "un"];
+  function round3(n) { return Math.round(n * 1000) / 1000; }
+  function ingById(state, id) { return ((state.stock && state.stock.ingredients) || []).find((g) => g.id === id); }
+  function cleanRecipe(state, rec) {
+    return (Array.isArray(rec) ? rec : []).filter((r) => r && ingById(state, r.ing) && +r.qty > 0).map((r) => ({ ing: r.ing, qty: round3(+r.qty) }));
+  }
+  // quantas porções dá para fazer com o estoque (Infinity = sem ficha técnica)
+  function canMake(state, m) {
+    let n = Infinity;
+    for (const r of m.recipe || []) { const g = ingById(state, r.ing); if (g && r.qty > 0) n = Math.min(n, Math.floor((g.qty + 1e-9) / r.qty)); }
+    return n;
+  }
+  // faltou ingrediente: sai do cardápio sozinho; repôs: volta sozinho
+  function syncAvailability(state) {
+    for (const m of state.menu.items) {
+      const n = canMake(state, m);
+      if (n === 0 && m.available) { m.available = false; m.autoOff = true; }
+      else if (n > 0 && m.autoOff) { m.available = true; m.autoOff = false; }
+    }
+  }
+
   function makePayment(state, ts, mesa, label, orders, b, method, people) {
     const items = [];
     for (const o of orders) for (const l of o.items) items.push({ itemId: l.itemId, name: l.name, cat: l.cat, qty: l.qty, total: lineTotal(l) });
@@ -332,11 +353,15 @@
       };
       state.orders.push(o);
       const created = [o];
-      // estoque: baixa e esgota sozinho
+      // estoque: baixa os ingredientes da ficha técnica
       for (const l of lines) {
         const m = findItem(state, l.itemId);
-        if (m && typeof m.stock === "number") { m.stock = Math.max(0, m.stock - l.qty); if (m.stock === 0) m.available = false; }
+        for (const r of (m && m.recipe) || []) {
+          const g = ingById(state, r.ing);
+          if (g) g.qty = round3(Math.max(0, g.qty - r.qty * l.qty));
+        }
       }
+      syncAvailability(state);
       if (mesa !== "balcao") state.openTables[mesa] = state.openTables[mesa] || { since: ts };
       if (a.payNow) {
         const b = { subtotal: ordersTotal(created), service: 0, discount: 0 };
@@ -378,19 +403,14 @@
       if (!m) return;
       const p = a.patch || {};
       if ("price" in p) m.price = round2(Math.max(0, +p.price || 0));
-      if ("available" in p) m.available = !!p.available;
+      if ("available" in p) { m.available = !!p.available; m.autoOff = false; }
       if ("name" in p && p.name) m.name = String(p.name).slice(0, 80);
       if ("desc" in p) m.desc = String(p.desc).slice(0, 300);
       if ("emoji" in p && p.emoji) m.emoji = String(p.emoji).slice(0, 8);
       if ("img" in p) m.img = String(p.img || "");
       if ("cat" in p) { const c = state.menu.categories.find((x) => x.id === p.cat); if (c) { m.cat = c.id; m.sector = c.sector; } }
       if ("featured" in p) { m.tags = (m.tags || []).filter((t) => t !== "destaque"); if (p.featured) m.tags.push("destaque"); }
-      if ("stock" in p) {
-        const v = p.stock === "" || p.stock == null ? null : Math.max(0, parseInt(p.stock, 10) || 0);
-        m.stock = v;
-        if (v === 0) m.available = false;
-        else if (v > 0 && !("available" in p)) m.available = true;
-      }
+      if ("recipe" in p) { m.recipe = cleanRecipe(state, p.recipe); syncAvailability(state); }
     },
     MENU_ADD(state, a) {
       const it = a.item || {};
@@ -400,8 +420,32 @@
         id, cat: cat.id, sector: cat.sector, name: String(it.name || "Novo item").slice(0, 80),
         desc: String(it.desc || ""), price: round2(+it.price || 0), emoji: it.emoji || cat.emoji,
         available: it.available !== false, img: String(it.img || ""), options: [], extras: [], tags: it.featured ? ["destaque"] : [],
-        stock: it.stock === "" || it.stock == null ? null : Math.max(0, parseInt(it.stock, 10) || 0),
+        recipe: cleanRecipe(state, it.recipe),
       });
+      syncAvailability(state);
+    },
+    ING_ADD(state, a) {
+      const g = a.ing || {};
+      state.stock = state.stock || { ingredients: [] };
+      state.stock.ingredients.push({ id: nextId(state, "ing"), name: String(g.name || "Ingrediente").slice(0, 60), unit: UNITS.includes(g.unit) ? g.unit : "un",
+        qty: round3(Math.max(0, +g.qty || 0)), min: round3(Math.max(0, +g.min || 0)) });
+      syncAvailability(state);
+    },
+    ING_UPDATE(state, a) {
+      const g = ingById(state, a.id); if (!g) return;
+      const p = a.patch || {};
+      if ("name" in p && p.name) g.name = String(p.name).slice(0, 60);
+      if ("unit" in p && UNITS.includes(p.unit)) g.unit = p.unit;
+      if ("qty" in p) g.qty = round3(Math.max(0, +p.qty || 0));
+      if ("min" in p) g.min = round3(Math.max(0, +p.min || 0));
+      if ("add" in p) g.qty = round3(Math.max(0, g.qty + (+p.add || 0)));
+      syncAvailability(state);
+    },
+    ING_DELETE(state, a) {
+      if (!state.stock) return;
+      state.stock.ingredients = state.stock.ingredients.filter((g) => g.id !== a.id);
+      for (const m of state.menu.items) if (m.recipe) m.recipe = m.recipe.filter((r) => r.ing !== a.id);
+      syncAvailability(state);
     },
     MENU_DELETE(state, a) {
       state.menu.items = state.menu.items.filter((i) => i.id !== a.id);
@@ -438,13 +482,73 @@
     };
   }
 
+  // estoque de exemplo + ficha técnica de cada prato (aproximada, por palavra no nome)
+  function seedStock(state) {
+    const I = [
+      ["salmao", "Salmão (filé)", "kg", 2.4, 3], ["mignon", "Filé mignon", "kg", 6.5, 3], ["frango", "Peito de frango", "kg", 9, 4],
+      ["camarao", "Camarão limpo", "kg", 1.2, 1.5], ["polvo", "Polvo", "kg", 0.6, 1], ["peixe", "Peixe branco (tilápia/pescada)", "kg", 5, 2],
+      ["entrecot", "Entrecot", "kg", 4, 2], ["fraldinha", "Fraldinha", "kg", 3.5, 1.5], ["burrata", "Burrata", "un", 4, 6],
+      ["bufala", "Mussarela de búfala", "kg", 2, 1], ["parma", "Presunto parma", "kg", 0.8, 0.5], ["parmesao", "Parmesão", "kg", 3, 1],
+      ["arboreo", "Arroz arbóreo", "kg", 8, 3], ["arroz", "Arroz (branco/integral)", "kg", 15, 5], ["massa", "Massa fresca (talharim/linguine)", "kg", 6, 3],
+      ["gnocchi", "Gnocchi", "kg", 1.8, 2], ["folhas", "Mix de folhas", "kg", 3, 1.5], ["tomate", "Tomate cereja", "kg", 4, 1.5],
+      ["legumes", "Legumes", "kg", 10, 4], ["batata", "Batata", "kg", 12, 5], ["ovo", "Ovos", "un", 90, 30],
+      ["pao", "Pão ciabatta", "un", 24, 12], ["wrap", "Tortilha de wrap", "un", 30, 10], ["tapioca", "Goma de tapioca", "kg", 4, 1.5],
+      ["acai", "Polpa de açaí", "kg", 9, 4], ["frutas", "Frutas variadas", "kg", 14, 6], ["leite", "Leite", "L", 18, 8],
+      ["cafe", "Café em grãos", "kg", 2.5, 1], ["matcha", "Matcha em pó", "kg", 0.25, 0.2], ["chocolate", "Chocolate", "kg", 3, 1],
+      ["pera", "Pera", "kg", 0, 1], ["vinho", "Vinho (garrafa)", "un", 22, 10], ["cerveja", "Cerveja long neck", "un", 40, 24],
+      ["agua", "Água mineral", "un", 60, 24], ["gin", "Gin", "L", 2.2, 1], ["vodka", "Vodka", "L", 2, 1],
+    ];
+    state.stock = { ingredients: I.map(([k, name, unit, qty, min]) => ({ id: "ing-" + k, name, unit, qty, min })) };
+    const has = (m, re) => re.test(m.name.toLowerCase());
+    for (const m of state.menu.items) {
+      const r = [], add = (k, q) => r.push({ ing: "ing-" + k, qty: q });
+      const n = m.name.toLowerCase(), c = m.cat;
+      if (/salm[aã]o/.test(n)) add("salmao", 0.18);
+      if (/mignon/.test(n)) add("mignon", 0.18);
+      if (/entrecot/.test(n)) add("entrecot", 0.25);
+      if (/fraldinha/.test(n)) add("fraldinha", 0.15);
+      if (/frango|chicken/.test(n)) add("frango", 0.18);
+      if (/camar/.test(n)) add("camarao", 0.15);
+      if (/polvo/.test(n)) add("polvo", 0.25);
+      if (/til[aá]pia|peixe|pescada/.test(n)) add("peixe", 0.2);
+      if (/burrata/.test(n)) add("burrata", 1);
+      if (/caprese|b[uú]fala/.test(n)) add("bufala", 0.08);
+      if (/parma/.test(n)) add("parma", 0.05);
+      if (c === "risotos") { add("arboreo", 0.1); add("parmesao", 0.03); }
+      if (/talharim|linguine/.test(n)) add("massa", 0.13);
+      if (/gnocchi/.test(n)) add("gnocchi", 0.18);
+      if (c === "saladas" || /salada/.test(n)) { add("folhas", 0.08); add("tomate", 0.05); }
+      if (c === "pratos") { add("legumes", 0.12); add("batata", 0.1); }
+      if (/arroz/.test(n) && c !== "risotos") add("arroz", 0.15);
+      if (/legumes/.test(n)) add("legumes", 0.2);
+      if (c === "omelete") add("ovo", 3);
+      if (c === "crepioca") { add("ovo", 1); add("tapioca", 0.03); }
+      if (c === "tapioca") add("tapioca", 0.06);
+      if (c === "sanduiches" || /ciabatta|p[aã]o/.test(n)) add("pao", 1);
+      if (c === "wraps") add("wrap", 1);
+      if (/a[cç]a[ií]/.test(n)) add("acai", /grande|450/.test(n) ? 0.35 : 0.25);
+      if (c === "sucos" || c === "smoothie" || /frutas/.test(n)) add("frutas", 0.3);
+      if (c === "cafe") { if (/matcha/.test(n)) add("matcha", 0.004); else add("cafe", /duplo/.test(n) ? 0.018 : 0.009); if (/latte|cappuccino|chocolate/.test(n)) add("leite", 0.15); }
+      if (/brownie|petit|chocolate|nutella/.test(n)) add("chocolate", 0.06);
+      if (/pera/.test(n)) add("pera", 0.15);
+      if (/vinho/.test(n)) add("vinho", /ta[cç]a/.test(n) ? 0.2 : 1);
+      if (/corona|heineken|cerveja/.test(n)) add("cerveja", 1);
+      if (/[aá]gua|h2o/.test(n)) add("agua", 1);
+      if (/gin/.test(n)) add("gin", 0.05);
+      if (/smirnoff|absolut|vodka/.test(n)) add("vodka", 0.05);
+      m.recipe = r;
+      delete m.stock;
+    }
+    syncAvailability(state);
+  }
+
   function seed(now, empty) {
     now = now || Date.now();
     const state = {
       version: 1, seq: 0, orderDay: "", orderNum: 0,
       menu: clone(MENU),
       settings: { tables: 15, servicePct: 10, name: "Nutrivitta" },
-      orders: [], calls: [], payments: [], openTables: {}, lastEvent: null,
+      orders: [], calls: [], payments: [], openTables: {}, lastEvent: null, stock: { ingredients: [] },
     };
     if (empty) return state;
 
@@ -545,9 +649,7 @@
     handlers.PLACE_ORDER(state, { mesa: "12", items: [{ itemId: "risoto-de-file-mignon", qty: 2 }, { itemId: "suco-verde-vitalidade", qty: 2 }] }, now - 43 * 60000);
     state.orders[state.orders.length - 1].status = "preparo";
     state.calls.push({ id: nextId(state, "c"), mesa: "10", type: "conta", ts: now - 2 * 60000, done: false });
-    // controle de estoque (exemplo)
-    const stock = { "salmao-grelhado": 14, "polvo-a-lagareiro": 3, "burrata-a-genovese": 6, "petit-gateau": 9, "risoto-de-camarao-e-abobrinha": 5, "crumble-de-pera": 0, "tilapia-grelhada": 11, "vinho-angelica-zapata": 4 };
-    for (const m of state.menu.items) { m.stock = m.id in stock ? stock[m.id] : null; if (m.stock === 0) m.available = false; }
+    seedStock(state);
     state.seedAt = now;
     state.lastEvent = null;
     return state;
@@ -557,12 +659,16 @@
   function freshen(state, now) {
     now = now || Date.now();
     if (!state || !state.payments) return false;
-    const base = state.seedAt || state.payments.reduce((m, p) => Math.max(m, p.ts), 0);
+    // conserta horários no futuro (dados antigos)
+    let fixed = false;
+    state.orders.forEach((o) => ["ts", "startedAt", "readyAt", "deliveredAt", "updatedAt"].forEach((k) => { if (typeof o[k] === "number" && o[k] > now) { o[k] = now; fixed = true; } }));
+    if (!state.stock) { seedStock(state); fixed = true; }
+    const base = state.seedAt || Math.max(state.payments.reduce((m, p) => Math.max(m, p.ts), 0), state.orders.reduce((m, o) => Math.max(m, o.ts), 0));
     if (!base) return false;
     const d0 = new Date(base); d0.setHours(0, 0, 0, 0);
     const d1 = new Date(now); d1.setHours(0, 0, 0, 0);
     const days = Math.round((d1 - d0) / 86400000);
-    if (days <= 0) return false;
+    if (days <= 0) { if (fixed) state.version = (state.version || 0) + 1; return fixed; }
     const DAYMS = 86400000, liveSh = now - base;
     const mv = (o, ks, sh) => ks.forEach((k) => { if (typeof o[k] === "number") o[k] += sh; });
     const histSh = (ts) => { let sh = days * DAYMS; while (ts + sh > now) sh -= DAYMS; return sh; };
@@ -580,7 +686,7 @@
     return true;
   }
 
-  const API = { freshen, reduce, seed, billFor, tableStatus, tableOrders, lineUnit, lineTotal, ordersTotal, dayKey, STATUS, clone };
+  const API = { canMake, UNITS, freshen, reduce, seed, billFor, tableStatus, tableOrders, lineUnit, lineTotal, ordersTotal, dayKey, STATUS, clone };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.NV = API;
 })(this);
