@@ -53,7 +53,11 @@ function carregar() {
     var sh = aba(ABA_ESTADO), last = sh.getLastRow();
     if (last > 0) txt = sh.getRange(1, 1, last, 1).getValues().map(function (r) { return r[0]; }).join("");
   }
-  if (txt) { try { return JSON.parse(txt); } catch (e) {} }
+  if (txt) {
+    var st = null;
+    try { st = JSON.parse(txt); } catch (e) {}
+    if (st) { if (NV.freshen(st, Date.now())) salvar(st, { type: "RESET" }); return st; }
+  }
   var s = NV.seed(Date.now());
   salvar(s, null);
   return s;

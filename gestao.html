@@ -13,11 +13,9 @@
     <button data-page="painel" class="on">📊 Painel</button>
     <button data-page="cardapio">📖 Cardápio</button>
     <button data-page="vendas">💰 Vendas</button>
+    <button data-page="cozinha">👩‍🍳 Cozinha</button>
     <button data-page="config">⚙️ Configurações</button>
     <span class="sp"></span>
-    <a href="caixa.html">🧾 Caixa</a>
-    <a href="cozinha.html">👩‍🍳 Cozinha</a>
-    <a href="index.html">🏠 Início</a>
     <div class="mode" id="mode"></div>
   </nav>
   <main class="adm-main" id="page"></main>
@@ -162,19 +160,18 @@ const pages = {
         <button class="btn" id="addItem">＋ Novo item</button>
       </div>
       <div class="panel w12" style="padding:0;overflow:auto;max-height:calc(100vh - 220px)">
-      <table class="tbl-data"><thead><tr><th>Foto</th><th>Item</th><th>Categoria</th><th>Preço</th><th>Disponível</th><th></th></tr></thead><tbody>
-      ${items.map((i) => `<tr data-id="${i.id}">
-        <td>${U.photo(i).replace('class="photo', 'title="Trocar foto" data-photo class="photo')}</td>
-        <td><b>${esc(i.name)}</b><br><small class="muted">${esc(i.desc).slice(0, 80)}</small></td>
-        <td>${esc(catName(i.cat))}</td>
-        <td><input class="price" type="number" step="0.01" min="0" value="${i.price.toFixed(2)}"></td>
-        <td><button class="toggle ${i.available ? "on" : ""}" data-toggle aria-label="Disponível"></button></td>
-        <td style="white-space:nowrap">${i.img ? `<button class="btn small ghost" data-rmphoto>Tirar foto</button> ` : ""}<button class="btn small ghost" data-del title="Excluir">🗑</button></td>
+      <table class="tbl-data menu-tbl"><thead><tr><th>Foto</th><th>Item</th><th>Preço</th><th>Ativo</th><th style="text-align:right">Ações</th></tr></thead><tbody>
+      ${items.map((i) => `<tr data-id="${i.id}" class="${i.available ? "" : "off"}">
+        <td>${U.photo(i)}</td>
+        <td><b>${esc(i.name)}</b><br><small class="muted">${esc(catName(i.cat))}${i.tags && i.tags.includes("destaque") ? " · ⭐ destaque" : ""}${typeof i.stock === "number" ? ` · 📦 ${i.stock} em estoque` : ""}</small></td>
+        <td style="font-weight:700;white-space:nowrap">${money(i.price)}</td>
+        <td><button class="toggle ${i.available ? "on" : ""}" data-toggle aria-label="Ativo"></button></td>
+        <td style="white-space:nowrap;text-align:right"><button class="btn small" data-edit>✏️ Editar</button> <button class="btn small ghost" data-del title="Excluir">🗑 Excluir</button></td>
       </tr>`).join("")}
       </tbody></table></div>`;
     $("#fq").oninput = (e) => { mFilter.q = e.target.value; render(); const f = $("#fq"); f.focus(); f.setSelectionRange(f.value.length, f.value.length); };
     $("#fc").onchange = (e) => { mFilter.cat = e.target.value; render(); };
-    $("#addItem").onclick = addItem;
+    $("#addItem").onclick = () => editItem(null);
   },
 
   vendas() {
@@ -182,7 +179,7 @@ const pages = {
     const ps = S.payments.filter((p) => p.ts >= from).sort((a, b) => b.ts - a.ts);
     const tot = ps.reduce((s, p) => s + p.total, 0), serv = ps.reduce((s, p) => s + p.service, 0);
     $("#page").innerHTML = `<h1>Vendas</h1><p class="sub">Contas fechadas no período.</p>
-      <div class="toolbar">${[[1, "Hoje"], [7, "7 dias"], [14, "14 dias"]].map(([d, l]) => `<button class="chip ${salesRange === d ? "on" : ""}" data-range="${d}">${l}</button>`).join("")}<span style="flex:1"></span><button class="btn ghost" id="csv">⬇️ Exportar CSV</button></div>
+      <div class="toolbar">${[[1, "Hoje"], [7, "7 dias"], [14, "14 dias"]].map(([d, l]) => `<button class="chip ${salesRange === d ? "on" : ""}" data-range="${d}">${l}</button>`).join("")}<span style="flex:1"></span><button class="btn ghost" id="csv">⬇️ Exportar CSV</button> <button class="btn ghost" id="pdf">📄 Exportar PDF</button></div>
       <div class="kpis"><div class="kpi-tile"><div class="l">Total</div><div class="v">${money(tot)}</div></div><div class="kpi-tile"><div class="l">Contas</div><div class="v">${ps.length}</div></div><div class="kpi-tile"><div class="l">Taxa de serviço</div><div class="v">${money(serv)}</div></div><div class="kpi-tile"><div class="l">Ticket médio</div><div class="v">${money(ps.length ? tot / ps.length : 0)}</div></div></div>
       <div class="panel w12" style="padding:0;overflow:auto;max-height:calc(100vh - 330px)"><table class="tbl-data"><thead><tr><th>Data</th><th>Origem</th><th>Itens</th><th>Pessoas</th><th>Forma</th><th style="text-align:right">Total</th></tr></thead><tbody>
       ${ps.map((p) => `<tr><td>${new Date(p.ts).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td>${esc(p.label)}</td><td><small>${esc(p.items.map((l) => l.qty + "× " + l.name).join(", ")).slice(0, 90)}</small></td><td>${p.people}</td><td>${U.methodIcon[p.method]} ${U.methodName[p.method]}</td><td style="text-align:right;font-weight:700">${money(p.total)}</td></tr>`).join("")}
@@ -194,6 +191,74 @@ const pages = {
       a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
       a.download = "vendas-nutrivitta.csv"; a.click();
     };
+    $("#pdf").onclick = () => salesPdf(ps, from, tot, serv);
+  },
+
+  cozinha() {
+    const now = Date.now(), t0 = startOfDay(now);
+    const mins = (a, b) => (b - a) / 60000;
+    const fmtM = (m) => (m >= 60 ? Math.floor(m / 60) + "h" + String(Math.round(m % 60)).padStart(2, "0") : Math.round(m) + " min");
+    const who = (o) => (o.mesa === "balcao" ? "Balcão" + (o.customer ? " · " + o.customer : "") : "Mesa " + o.mesa);
+    const queue = S.orders.filter((o) => o.status === "novo" || o.status === "preparo").sort((a, b) => a.ts - b.ts);
+    const waiting = S.orders.filter((o) => o.status === "pronto").sort((a, b) => a.readyAt - b.readyAt);
+    const today = S.orders.filter((o) => o.ts >= t0);
+    const done = today.filter((o) => o.readyAt);
+    const prep = done.map((o) => mins(o.ts, o.readyAt));
+    const avg = prep.length ? prep.reduce((a, b) => a + b, 0) / prep.length : 0;
+    const sorted = prep.slice().sort((a, b) => a - b);
+    const slowest = sorted.length ? sorted[sorted.length - 1] : 0;
+    const late = queue.filter((o) => mins(o.ts, now) >= 20), crit = queue.filter((o) => mins(o.ts, now) >= 40);
+    const onTime = prep.length ? Math.round((prep.filter((m) => m < 20).length / prep.length) * 100) : 0;
+    const qItems = queue.reduce((s, o) => s + o.items.reduce((a, l) => a + l.qty, 0), 0);
+    const lvl = (m) => (m >= 40 ? "crit" : m >= 20 ? "late" : m >= 12 ? "warn" : "ok");
+    const lvlTxt = { ok: "no tempo", warn: "atenção", late: "atrasado", crit: "cobrar já!" };
+    // tempo médio por hora (hoje)
+    const byH = {};
+    done.forEach((o) => { const h = new Date(o.ts).getHours(); (byH[h] = byH[h] || []).push(mins(o.ts, o.readyAt)); });
+    // pratos mais demorados (hoje)
+    const byItem = {};
+    done.forEach((o) => o.items.forEach((l) => { const k = l.name; (byItem[k] = byItem[k] || []).push(mins(o.ts, o.readyAt)); }));
+    const slowItems = Object.entries(byItem).filter(([, v]) => v.length >= 1).map(([k, v]) => ({ label: k, value: v.reduce((a, b) => a + b, 0) / v.length, n: v.length })).sort((a, b) => b.value - a.value).slice(0, 8);
+    const stockItems = S.menu.items.filter((i) => typeof i.stock === "number").sort((a, b) => a.stock - b.stock);
+    const noStock = S.menu.items.filter((i) => typeof i.stock !== "number");
+    const offItems = S.menu.items.filter((i) => !i.available);
+    const stLvl = (n) => (n === 0 ? ["crit", "Esgotado"] : n <= 5 ? ["warn", "Baixo"] : ["ok", "OK"]);
+
+    $("#page").innerHTML = `<h1>Cozinha</h1><p class="sub">Acompanhe a cozinha ao vivo, sem sair da gestão. Atualiza sozinho.</p>
+      ${crit.length ? `<div class="kc-alert">🚨 <b>${crit.length} pedido(s) com mais de 40 min!</b> ${crit.map((o) => `${esc(who(o))} (${fmtM(mins(o.ts, now))})`).join(" · ")} — vale ir cobrar.</div>` : ""}
+      <div class="kpis">
+        <div class="kpi-tile"><div class="l">Na fila agora</div><div class="v">${queue.length}</div><div class="d">${qItems} itens para fazer</div></div>
+        <div class="kpi-tile"><div class="l">Tempo médio hoje</div><div class="v">${avg ? fmtM(avg) : "–"}</div><div class="d">do pedido até o pronto · ${done.length} pedidos</div></div>
+        <div class="kpi-tile ${late.length ? "bad" : ""}"><div class="l">Atrasados agora</div><div class="v">${late.length}</div><div class="d">mais de 20 min esperando</div></div>
+        <div class="kpi-tile"><div class="l">No prazo hoje</div><div class="v">${prep.length ? onTime + "%" : "–"}</div><div class="d">prontos em menos de 20 min · pior: ${slowest ? fmtM(slowest) : "–"}</div></div>
+        <div class="kpi-tile ${waiting.some((o) => mins(o.readyAt, now) >= 5) ? "bad" : ""}"><div class="l">Pronto esperando garçom</div><div class="v">${waiting.length}</div><div class="d">${waiting.length ? "mais antigo há " + fmtM(mins(waiting[0].readyAt, now)) : "nada parado no passe"}</div></div>
+      </div>
+      <div class="panels">
+        <div class="panel w8"><h3>Fila da cozinha <small>mais antigo primeiro · ${queue.length} pedido(s)</small></h3>
+          ${queue.length ? `<div class="kq">${queue.map((o, i) => { const m = mins(o.ts, now), L = lvl(m); return `<div class="kq-row ${L}">
+            <div class="kq-pos">${i + 1}º</div><div class="kq-who"><b>${esc(who(o))}</b><small>#${o.num} · ${U.time(o.ts)}</small></div>
+            <div class="kq-items">${o.items.map((l) => `<span>${l.qty}× ${esc(l.name)}${l.note ? ` <em>⚠️ ${esc(l.note)}</em>` : ""}</span>`).join("")}</div>
+            <div class="kq-time"><b>${fmtM(m)}</b><span class="kq-tag ${L}">${lvlTxt[L]}</span></div></div>`; }).join("")}</div>` : `<p class="muted">Nenhum pedido na fila. 👌</p>`}
+          ${waiting.length ? `<h3 style="margin-top:18px">Prontos, esperando levar à mesa</h3><div class="kq">${waiting.map((o) => { const m = mins(o.readyAt, now); return `<div class="kq-row ${m >= 5 ? "warn" : "ok"}"><div class="kq-pos">✅</div><div class="kq-who"><b>${esc(who(o))}</b><small>#${o.num}</small></div><div class="kq-items">${o.items.map((l) => `<span>${l.qty}× ${esc(l.name)}</span>`).join("")}</div><div class="kq-time"><b>${fmtM(m)}</b><span class="kq-tag ${m >= 5 ? "warn" : "ok"}">no passe</span></div></div>`; }).join("")}</div>` : ""}
+        </div>
+        <div class="panel w4"><h3>Pratos que mais demoram <small>hoje · média</small></h3>${hbars(slowItems.map((r) => ({ label: r.label, value: r.value, text: fmtM(r.value), tip: r.label + " · " + r.n + " pedido(s)" })), (v) => fmtM(v))}</div>
+        <div class="panel w12"><h3>Tempo médio de preparo por hora <small>hoje · linha de 20 min = limite</small></h3><div id="chPrep"></div></div>
+        <div class="panel w12"><h3>📦 Estoque <small>baixa sozinho a cada pedido · zerou, sai do cardápio</small></h3>
+          <div class="toolbar" style="margin:0 0 10px"><select id="stAddSel"><option value="">＋ Controlar estoque de outro item…</option>${noStock.map((i) => `<option value="${i.id}">${esc(i.name)}</option>`).join("")}</select>
+          ${offItems.length ? `<span class="muted" style="margin-left:auto">Fora do cardápio agora: ${offItems.length}</span>` : ""}</div>
+          ${stockItems.length ? `<table class="tbl-data stock-tbl"><thead><tr><th>Item</th><th>Situação</th><th>Quantidade</th><th></th></tr></thead><tbody>
+          ${stockItems.map((i) => { const [c, t] = stLvl(i.stock); return `<tr data-sid="${i.id}"><td>${U.photo(i)}<b>${esc(i.name)}</b></td><td><span class="kq-tag ${c}">${t}</span>${!i.available && i.stock > 0 ? ' <span class="muted">(desativado)</span>' : ""}</td>
+            <td style="white-space:nowrap"><button class="btn small ghost" data-st="-1">−</button> <input class="st-in" type="number" min="0" value="${i.stock}"> <button class="btn small ghost" data-st="1">＋</button> <button class="btn small ghost" data-st="10">＋10</button></td>
+            <td style="text-align:right"><button class="btn small ghost" data-stoff title="Parar de controlar">Parar de controlar</button></td></tr>`; }).join("")}
+          </tbody></table>` : `<p class="muted">Nenhum item com estoque controlado.</p>`}
+        </div>
+      </div>`;
+    const hrs = Object.keys(byH).map(Number).sort((a, b) => a - b);
+    const el = $("#chPrep");
+    if (hrs.length) {
+      vbars(el, hrs.map((h) => { const v = byH[h].reduce((a, b) => a + b, 0) / byH[h].length; return { value: v, label: h + "h", tip: h + "h · " + byH[h].length + " pedidos", cls: v >= 20 ? "late" : "" }; }), (v) => Math.round(v) + " min");
+    } else el.innerHTML = '<p class="muted">Ainda sem pedidos prontos hoje.</p>';
+    $("#stAddSel").onchange = async (e) => { if (!e.target.value) return; await Store.dispatch({ type: "MENU_UPDATE", id: e.target.value, patch: { stock: 10 } }); U.toast("Estoque ligado (10 un). Ajuste a quantidade.", "ok"); };
   },
 
   config() {
@@ -221,57 +286,130 @@ const pages = {
 };
 
 // ---------- ações do cardápio ----------
-let photoFor = null;
 $("#page").addEventListener("click", async (e) => {
+  const st = e.target.closest("tr[data-sid]");
+  if (st) {
+    const m = S.menu.items.find((i) => i.id === st.dataset.sid); if (!m) return;
+    const b = e.target.closest("[data-st]");
+    if (b) await Store.dispatch({ type: "MENU_UPDATE", id: m.id, patch: { stock: Math.max(0, m.stock + +b.dataset.st) } });
+    else if (e.target.closest("[data-stoff]")) await Store.dispatch({ type: "MENU_UPDATE", id: m.id, patch: { stock: "" } });
+    return;
+  }
   const tr = e.target.closest("tr[data-id]");
   if (e.target.closest("[data-range]")) { salesRange = +e.target.closest("[data-range]").dataset.range; return render(); }
   if (!tr) return;
   const id = tr.dataset.id, m = S.menu.items.find((i) => i.id === id);
   if (e.target.closest("[data-toggle]")) await Store.dispatch({ type: "MENU_UPDATE", id, patch: { available: !m.available } });
-  else if (e.target.closest("[data-photo]")) { photoFor = id; $("#file").value = ""; $("#file").click(); }
-  else if (e.target.closest("[data-rmphoto]")) await Store.dispatch({ type: "MENU_UPDATE", id, patch: { img: "" } });
+  else if (e.target.closest("[data-edit]")) editItem(m);
   else if (e.target.closest("[data-del]")) { if (confirm("Excluir “" + m.name + "” do cardápio?")) await Store.dispatch({ type: "MENU_DELETE", id }); }
 });
-$("#page").addEventListener("change", async (e) => {
-  if (e.target.classList.contains("price")) {
-    const id = e.target.closest("tr").dataset.id;
-    await Store.dispatch({ type: "MENU_UPDATE", id, patch: { price: e.target.value } });
-    U.toast("Preço atualizado", "ok");
-  }
-});
-$("#file").onchange = () => {
-  const f = $("#file").files[0]; if (!f || !photoFor) return;
-  const img = new Image();
-  img.onload = async () => {
-    const W = 480, H = 360, c = document.createElement("canvas");
-    c.width = W; c.height = H;
-    const r = Math.max(W / img.width, H / img.height);
-    const w = img.width * r, h = img.height * r;
-    c.getContext("2d").drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-    await Store.dispatch({ type: "MENU_UPDATE", id: photoFor, patch: { img: c.toDataURL("image/jpeg", 0.72) } });
-    U.toast("Foto atualizada", "ok");
-    URL.revokeObjectURL(img.src);
-  };
-  img.src = URL.createObjectURL(f);
-};
-function addItem() {
+// ---------- relatório PDF (imprimir → salvar como PDF) ----------
+function salesPdf(ps, from, tot, serv) {
+  const fmtD = (ts) => new Date(ts).toLocaleDateString("pt-BR");
+  const per = salesRange === 1 ? "Hoje, " + fmtD(Date.now()) : fmtD(from) + " a " + fmtD(Date.now());
+  const meth = {}, items = {};
+  ps.forEach((p) => { meth[p.method] = (meth[p.method] || 0) + p.total; p.items.forEach((l) => { items[l.name] = (items[l.name] || 0) + l.qty; }); });
+  const top = Object.entries(items).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const people = ps.reduce((s, p) => s + p.people, 0), disc = ps.reduce((s, p) => s + (p.discount || 0), 0);
+  const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Vendas Nutrivitta - ${esc(per)}</title><style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; } body { font-family: Arial, Helvetica, sans-serif; color: #1b1f12; font-size: 11px; margin: 0; }
+    .hd { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid #3b4a1e; padding-bottom: 10px; margin-bottom: 14px; }
+    .hd svg { width: 34px; height: 34px; } .hd h1 { margin: 0; font-size: 20px; color: #3b4a1e; } .hd p { margin: 2px 0 0; color: #666; }
+    .hd .r { margin-left: auto; text-align: right; color: #666; }
+    .k { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+    .k div { border: 1px solid #ddd; border-radius: 8px; padding: 8px; } .k small { color: #666; text-transform: uppercase; font-size: 9px; } .k b { display: block; font-size: 15px; margin-top: 3px; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    h2 { font-size: 12px; margin: 0 0 6px; color: #3b4a1e; text-transform: uppercase; }
+    table { width: 100%; border-collapse: collapse; } th { text-align: left; background: #f1eee5; font-size: 10px; text-transform: uppercase; }
+    th, td { padding: 5px 6px; border-bottom: 1px solid #e5e1d6; vertical-align: top; } td.n, th.n { text-align: right; white-space: nowrap; }
+    tr { page-break-inside: avoid; } tfoot td { font-weight: bold; border-top: 2px solid #3b4a1e; }
+    .ft { margin-top: 12px; color: #888; font-size: 9px; text-align: center; }
+  </style></head><body>
+    <div class="hd">${U.logo("#3b4a1e")}<div><h1>Relatório de vendas</h1><p>Nutrivitta · Comida Saudável</p></div><div class="r"><b>${esc(per)}</b><br>Gerado em ${new Date().toLocaleString("pt-BR")}</div></div>
+    <div class="k"><div><small>Total</small><b>${money(tot)}</b></div><div><small>Contas</small><b>${ps.length}</b></div><div><small>Pessoas</small><b>${people}</b></div><div><small>Ticket médio</small><b>${money(ps.length ? tot / ps.length : 0)}</b></div><div><small>Serviço</small><b>${money(serv)}</b></div></div>
+    <div class="two">
+      <div><h2>Formas de pagamento</h2><table>${Object.keys(U.methodName).map((m) => `<tr><td>${U.methodName[m]}</td><td class="n">${money(meth[m] || 0)}</td><td class="n">${tot ? Math.round(((meth[m] || 0) / tot) * 100) : 0}%</td></tr>`).join("")}</table></div>
+      <div><h2>Mais vendidos</h2><table>${top.map(([n, q]) => `<tr><td>${esc(n)}</td><td class="n">${q} un</td></tr>`).join("") || "<tr><td>—</td></tr>"}</table></div>
+    </div>
+    <h2>Contas fechadas</h2>
+    <table><thead><tr><th>Data</th><th>Origem</th><th>Itens</th><th class="n">Pessoas</th><th>Forma</th><th class="n">Total</th></tr></thead><tbody>
+      ${ps.map((p) => `<tr><td>${new Date(p.ts).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td>${esc(p.label)}</td><td>${esc(p.items.map((l) => l.qty + "× " + l.name).join(", "))}</td><td class="n">${p.people}</td><td>${U.methodName[p.method]}</td><td class="n">${money(p.total)}</td></tr>`).join("")}
+    </tbody><tfoot><tr><td colspan="5">Total${disc ? " (descontos: " + money(disc) + ")" : ""}</td><td class="n">${money(tot)}</td></tr></tfoot></table>
+    <div class="ft">Nutrivitta · Av. Cap. Manoel Rudge, 993 · Mogi das Cruzes</div>
+  </body></html>`;
+  const fr = document.createElement("iframe");
+  fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(fr);
+  fr.contentDocument.open(); fr.contentDocument.write(html); fr.contentDocument.close();
+  U.toast("Escolha “Salvar como PDF” na janela de impressão", "ok");
+  setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 300);
+}
+
+// ---------- editar / novo item ----------
+function resizePhoto(file) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const W = 480, H = 360, c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const r = Math.max(W / img.width, H / img.height), w = img.width * r, h = img.height * r;
+      c.getContext("2d").drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+      URL.revokeObjectURL(img.src);
+      res(c.toDataURL("image/jpeg", 0.72));
+    };
+    img.onerror = rej;
+    img.src = URL.createObjectURL(file);
+  });
+}
+function editItem(m) {
+  const isNew = !m;
+  const it = m || { name: "", desc: "", cat: S.menu.categories[0].id, price: 0, emoji: "", available: true, img: "", tags: [], stock: null };
+  let img = it.img || "", imgChanged = false;
   const bd = document.createElement("div");
   bd.className = "backdrop";
-  bd.innerHTML = `<div class="modal" style="max-width:520px"><div class="modal-head"><h2>Novo item</h2><button class="x" data-x>✕</button></div><div class="modal-body" style="display:grid;gap:12px">
-    <label class="field">Nome<input id="nName"></label>
-    <label class="field">Descrição<input id="nDesc"></label>
-    <div class="row2"><label class="field">Categoria<select id="nCat">${S.menu.categories.map((c) => `<option value="${c.id}">${c.emoji} ${esc(c.name)}</option>`).join("")}</select></label>
-    <label class="field">Preço (R$)<input id="nPrice" type="number" step="0.01"></label></div>
-    <label class="field">Emoji (aparece se não tiver foto)<input id="nEmoji" placeholder="🍽️" maxlength="4"></label>
-    <button class="btn" id="nSave">Adicionar ao cardápio</button></div></div>`;
+  const prev = () => U.photo(Object.assign({}, it, { img }));
+  bd.innerHTML = `<div class="modal" style="max-width:640px"><div class="modal-head"><h2>${isNew ? "Novo item" : "Editar item"}</h2><button class="x" data-x>✕</button></div>
+    <div class="modal-body edit-item">
+      <div class="ei-photo"><div class="ei-prev" id="eiPrev">${prev()}</div>
+        <div class="ei-pbtn"><button class="btn small" id="eiPick">📷 Trocar foto</button>${!isNew ? `<button class="btn small ghost" id="eiRm">Tirar foto</button>` : ""}</div></div>
+      <label class="field">Nome<input id="eName" value="${esc(it.name)}" maxlength="80"></label>
+      <label class="field">Descrição<textarea id="eDesc" rows="2" maxlength="300">${esc(it.desc || "")}</textarea></label>
+      <div class="row2"><label class="field">Categoria<select id="eCat">${S.menu.categories.map((c) => `<option value="${c.id}" ${c.id === it.cat ? "selected" : ""}>${c.emoji} ${esc(c.name)}</option>`).join("")}</select></label>
+      <label class="field">Preço (R$)<input id="ePrice" type="number" step="0.01" min="0" value="${(+it.price || 0).toFixed(2)}"></label></div>
+      <div class="row2"><label class="field">Estoque <small class="muted">(vazio = sem controle)</small><input id="eStock" type="number" min="0" step="1" value="${typeof it.stock === "number" ? it.stock : ""}" placeholder="sem controle"></label>
+      <label class="field">Emoji (se não tiver foto)<input id="eEmoji" value="${esc(it.emoji || "")}" maxlength="4"></label></div>
+      <div class="ei-checks"><label><input type="checkbox" id="eOn" ${it.available ? "checked" : ""}> Ativo no cardápio</label>
+      <label><input type="checkbox" id="eFeat" ${(it.tags || []).includes("destaque") ? "checked" : ""}> ⭐ Destaque</label></div>
+      <button class="btn" id="eSave">${isNew ? "Adicionar ao cardápio" : "Salvar mudanças"}</button>
+    </div></div>`;
   bd.onclick = (e) => { if (e.target === bd || e.target.closest("[data-x]")) bd.remove(); };
   document.body.appendChild(bd);
-  $("#nSave", bd).onclick = async () => {
-    if (!$("#nName", bd).value.trim()) return U.toast("Coloque um nome", "err");
-    await Store.dispatch({ type: "MENU_ADD", item: { name: $("#nName", bd).value.trim(), desc: $("#nDesc", bd).value, cat: $("#nCat", bd).value, price: $("#nPrice", bd).value, emoji: $("#nEmoji", bd).value.trim() } });
-    bd.remove(); U.toast("Item adicionado", "ok");
+  const fileIn = $("#file");
+  $("#eiPick", bd).onclick = () => {
+    fileIn.value = "";
+    fileIn.onchange = async () => { const f = fileIn.files[0]; if (!f) return; img = await resizePhoto(f); imgChanged = true; $("#eiPrev", bd).innerHTML = prev(); };
+    fileIn.click();
+  };
+  if ($("#eiRm", bd)) $("#eiRm", bd).onclick = () => { img = "none"; imgChanged = true; $("#eiPrev", bd).innerHTML = prev(); };
+  $("#eSave", bd).onclick = async () => {
+    const name = $("#eName", bd).value.trim();
+    if (!name) return U.toast("Coloque um nome", "err");
+    const data = { name, desc: $("#eDesc", bd).value, cat: $("#eCat", bd).value, price: $("#ePrice", bd).value, emoji: $("#eEmoji", bd).value.trim(),
+      available: $("#eOn", bd).checked, featured: $("#eFeat", bd).checked, stock: $("#eStock", bd).value };
+    if (isNew) await Store.dispatch({ type: "MENU_ADD", item: Object.assign(data, { img }) });
+    else await Store.dispatch({ type: "MENU_UPDATE", id: it.id, patch: Object.assign(data, imgChanged ? { img } : {}) });
+    bd.remove(); U.toast(isNew ? "Item adicionado" : "Item salvo", "ok");
   };
 }
+
+$("#page").addEventListener("change", async (e) => {
+  if (e.target.classList.contains("st-in")) {
+    const id = e.target.closest("tr[data-sid]").dataset.sid;
+    await Store.dispatch({ type: "MENU_UPDATE", id, patch: { stock: e.target.value === "" ? 0 : e.target.value } });
+    U.toast("Estoque atualizado", "ok");
+  }
+});
 
 function render(fromStore) {
   if (!S) return;
@@ -285,6 +423,7 @@ $$(".adm-nav [data-page]").forEach((b) => (b.onclick = () => { page = b.dataset.
 window.addEventListener("resize", () => page === "painel" && render());
 Store.subscribe((s) => { S = s; render(true); });
 setInterval(() => page === "painel" && render(), 60000);
+setInterval(() => page === "cozinha" && render(true), 15000);
 </script>
 </body>
 </html>

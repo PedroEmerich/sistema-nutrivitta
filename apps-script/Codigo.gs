@@ -332,6 +332,11 @@
       };
       state.orders.push(o);
       const created = [o];
+      // estoque: baixa e esgota sozinho
+      for (const l of lines) {
+        const m = findItem(state, l.itemId);
+        if (m && typeof m.stock === "number") { m.stock = Math.max(0, m.stock - l.qty); if (m.stock === 0) m.available = false; }
+      }
       if (mesa !== "balcao") state.openTables[mesa] = state.openTables[mesa] || { since: ts };
       if (a.payNow) {
         const b = { subtotal: ordersTotal(created), service: 0, discount: 0 };
@@ -378,6 +383,14 @@
       if ("desc" in p) m.desc = String(p.desc).slice(0, 300);
       if ("emoji" in p && p.emoji) m.emoji = String(p.emoji).slice(0, 8);
       if ("img" in p) m.img = String(p.img || "");
+      if ("cat" in p) { const c = state.menu.categories.find((x) => x.id === p.cat); if (c) { m.cat = c.id; m.sector = c.sector; } }
+      if ("featured" in p) { m.tags = (m.tags || []).filter((t) => t !== "destaque"); if (p.featured) m.tags.push("destaque"); }
+      if ("stock" in p) {
+        const v = p.stock === "" || p.stock == null ? null : Math.max(0, parseInt(p.stock, 10) || 0);
+        m.stock = v;
+        if (v === 0) m.available = false;
+        else if (v > 0 && !("available" in p)) m.available = true;
+      }
     },
     MENU_ADD(state, a) {
       const it = a.item || {};
@@ -386,7 +399,8 @@
       state.menu.items.push({
         id, cat: cat.id, sector: cat.sector, name: String(it.name || "Novo item").slice(0, 80),
         desc: String(it.desc || ""), price: round2(+it.price || 0), emoji: it.emoji || cat.emoji,
-        available: true, img: "", options: [], extras: [], tags: [],
+        available: it.available !== false, img: String(it.img || ""), options: [], extras: [], tags: it.featured ? ["destaque"] : [],
+        stock: it.stock === "" || it.stock == null ? null : Math.max(0, parseInt(it.stock, 10) || 0),
       });
     },
     MENU_DELETE(state, a) {
@@ -490,6 +504,24 @@
       }
     }
 
+    // garante vendas hoje mesmo se abrir cedo
+    const todayPays = state.payments.filter((p) => p.ts >= start.getTime()).length;
+    for (let k = todayPays; k < 9; k++) {
+      const lo = Math.max(start.getTime() + 60000, now - 7 * 3600000), hi = now - 50 * 60000;
+      const ts = Math.round(lo + R() * Math.max(60000, hi - lo - 55 * 60000));
+      const mesa = 1 + Math.floor(R() * 15), people = 1 + Math.floor(R() * 3);
+      const prep = 8 + R() * 18;
+      const o = {
+        id: nextId(state, "o"), num: 0, groupId: "", mesa: String(mesa), origin: "mesa", customer: "", sector: "geral",
+        items: buildLines(state, randomLines(people)), status: "entregue", ts, startedAt: ts + 60000,
+        readyAt: Math.round(ts + prep * 60000), deliveredAt: Math.round(ts + (prep + 2) * 60000), updatedAt: ts, paid: false,
+      };
+      const subtotal = ordersTotal([o]), service = round2(subtotal * 0.1);
+      makePayment(state, Math.min(now - 60000, ts + 50 * 60000), String(mesa), "Mesa " + mesa, [o], { subtotal, service, discount: 0, total: round2(subtotal + service) }, pick(methods), people);
+      state.orders.push(o);
+    }
+    state.orders.sort((a, b) => a.ts - b.ts);
+
     // Mesas ativas agora (pedidos ao vivo)
     const live = [
       { mesa: "3", ago: 26, status: ["pronto"], items: [{ itemId: "salmao-grelhado", qty: 2, choices: { Molho: "Molho de espinafre", Arroz: "Arroz integral" } }, { itemId: "suco-detox-2", qty: 2 }] },
@@ -509,12 +541,46 @@
         if (st === "entregue") o.deliveredAt = o.readyAt + 60000;
       });
     }
+    // um pedido bem atrasado, para mostrar o alerta
+    handlers.PLACE_ORDER(state, { mesa: "12", items: [{ itemId: "risoto-de-file-mignon", qty: 2 }, { itemId: "suco-verde-vitalidade", qty: 2 }] }, now - 43 * 60000);
+    state.orders[state.orders.length - 1].status = "preparo";
     state.calls.push({ id: nextId(state, "c"), mesa: "10", type: "conta", ts: now - 2 * 60000, done: false });
+    // controle de estoque (exemplo)
+    const stock = { "salmao-grelhado": 14, "polvo-a-lagareiro": 3, "burrata-a-genovese": 6, "petit-gateau": 9, "risoto-de-camarao-e-abobrinha": 5, "crumble-de-pera": 0, "tilapia-grelhada": 11, "vinho-angelica-zapata": 4 };
+    for (const m of state.menu.items) { m.stock = m.id in stock ? stock[m.id] : null; if (m.stock === 0) m.available = false; }
+    state.seedAt = now;
     state.lastEvent = null;
     return state;
   }
 
-  const API = { reduce, seed, billFor, tableStatus, tableOrders, lineUnit, lineTotal, ordersTotal, dayKey, STATUS, clone };
+  // Demonstração aberta outro dia: empurra todas as datas para hoje (mantém mudanças feitas).
+  function freshen(state, now) {
+    now = now || Date.now();
+    if (!state || !state.payments) return false;
+    const base = state.seedAt || state.payments.reduce((m, p) => Math.max(m, p.ts), 0);
+    if (!base) return false;
+    const d0 = new Date(base); d0.setHours(0, 0, 0, 0);
+    const d1 = new Date(now); d1.setHours(0, 0, 0, 0);
+    const days = Math.round((d1 - d0) / 86400000);
+    if (days <= 0) return false;
+    const DAYMS = 86400000, liveSh = now - base;
+    const mv = (o, ks, sh) => ks.forEach((k) => { if (typeof o[k] === "number") o[k] += sh; });
+    const histSh = (ts) => { let sh = days * DAYMS; while (ts + sh > now) sh -= DAYMS; return sh; };
+    const T = ["ts", "startedAt", "readyAt", "deliveredAt", "updatedAt"];
+    state.orders.forEach((o) => {
+      const live = !o.paid && o.status !== "entregue";
+      mv(o, T, live || !o.paid ? liveSh : histSh(o.ts));
+    });
+    state.payments.forEach((p) => mv(p, ["ts"], histSh(p.ts)));
+    state.calls.forEach((c) => mv(c, ["ts", "doneAt"], c.done ? histSh(c.ts) : liveSh));
+    Object.values(state.openTables || {}).forEach((t) => mv(t, ["since"], liveSh));
+    state.seedAt = now;
+    state.orderDay = dayKey(now);
+    state.version = (state.version || 0) + 1;
+    return true;
+  }
+
+  const API = { freshen, reduce, seed, billFor, tableStatus, tableOrders, lineUnit, lineTotal, ordersTotal, dayKey, STATUS, clone };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.NV = API;
 })(this);
@@ -574,7 +640,11 @@ function carregar() {
     var sh = aba(ABA_ESTADO), last = sh.getLastRow();
     if (last > 0) txt = sh.getRange(1, 1, last, 1).getValues().map(function (r) { return r[0]; }).join("");
   }
-  if (txt) { try { return JSON.parse(txt); } catch (e) {} }
+  if (txt) {
+    var st = null;
+    try { st = JSON.parse(txt); } catch (e) {}
+    if (st) { if (NV.freshen(st, Date.now())) salvar(st, { type: "RESET" }); return st; }
+  }
   var s = NV.seed(Date.now());
   salvar(s, null);
   return s;

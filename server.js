@@ -17,6 +17,7 @@ try {
 } catch {
   state = NV.seed(Date.now());
 }
+NV.freshen(state, Date.now());
 
 let saveTimer = null;
 function save() {
@@ -88,3 +89,6 @@ http.createServer((req, res) => {
   for (const ip of ips) console.log("  Tablets na rede:   http://" + ip + ":" + PORT);
   console.log("");
 });
+
+// demonstração: virou o dia, traz as datas para hoje
+setInterval(() => { if (NV.freshen(state, Date.now())) { save(); broadcast(); } }, 3600000);
