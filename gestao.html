@@ -15,19 +15,27 @@
 <meta name="apple-mobile-web-app-title" content="Gestão">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="adm-body">
 <div class="adm">
-  <nav class="adm-nav">
+  <header class="adm-top"><span class="logo-sm" id="logoTop"></span><b id="topTitle">Painel</b><span class="top-dot" id="topDot" title=""></span></header>
+  <nav class="adm-nav" aria-label="Menu">
     <div class="brand"><span id="logo"></span><div>Nutrivitta<small>GESTÃO</small></div></div>
-    <button data-page="painel" class="on">📊 Painel</button>
-    <button data-page="cardapio">📖 Cardápio</button>
-    <button data-page="estoque">📦 Estoque</button>
-    <button data-page="vendas">💰 Vendas</button>
-    <button data-page="cozinha">👩‍🍳 Cozinha</button>
-    <button data-page="config">⚙️ Configurações</button>
+    <button data-page="painel" class="on"><span class="ic">📊</span><span class="lb">Painel</span></button>
+    <button data-page="cozinha"><span class="ic">👩‍🍳</span><span class="lb">Cozinha</span></button>
+    <button data-page="cardapio"><span class="ic">📖</span><span class="lb">Cardápio</span></button>
+    <button data-page="estoque"><span class="ic">📦</span><span class="lb">Estoque</span></button>
+    <button data-page="vendas" class="nav-extra"><span class="ic">💰</span><span class="lb">Vendas</span></button>
+    <button data-page="config" class="nav-extra"><span class="ic">⚙️</span><span class="lb">Configurações</span></button>
+    <button class="nav-more" id="navMore"><span class="ic">☰</span><span class="lb">Mais</span></button>
     <span class="sp"></span>
     <div class="mode" id="mode"></div>
   </nav>
+  <div class="more-sheet hidden" id="moreSheet"><div class="ms-box">
+    <div class="ms-grab"></div>
+    <button data-page="vendas"><span class="ic">💰</span><span>Vendas<small>contas fechadas, CSV e PDF</small></span></button>
+    <button data-page="config"><span class="ic">⚙️</span><span>Configurações<small>mesas, taxa, demonstração</small></span></button>
+    <div class="ms-mode" id="modeSheet"></div>
+  </div></div>
   <main class="adm-main" id="page"></main>
 </div>
 <div class="tip hidden" id="tip"></div>
@@ -41,6 +49,7 @@
 <script>
 const { $, $$, esc, money } = U;
 $("#logo").innerHTML = U.logo("#fff");
+$("#logoTop").innerHTML = U.logo("#fff");
 let S = null, page = location.hash.slice(1) || "painel";
 let mFilter = { q: "", cat: "" }, salesRange = 7;
 const DAY = 86400000;
@@ -249,7 +258,7 @@ const pages = {
     $("#page").innerHTML = `<h1>Vendas</h1><p class="sub">Contas fechadas no período.</p>
       <div class="toolbar">${[[1, "Hoje"], [7, "7 dias"], [14, "14 dias"]].map(([d, l]) => `<button class="chip ${salesRange === d ? "on" : ""}" data-range="${d}">${l}</button>`).join("")}<span style="flex:1"></span><button class="btn ghost" id="csv">⬇️ Exportar CSV</button> <button class="btn ghost" id="pdf">📄 Exportar PDF</button></div>
       <div class="kpis"><div class="kpi-tile"><div class="l">Total</div><div class="v">${money(tot)}</div></div><div class="kpi-tile"><div class="l">Contas</div><div class="v">${ps.length}</div></div><div class="kpi-tile"><div class="l">Taxa de serviço</div><div class="v">${money(serv)}</div></div><div class="kpi-tile"><div class="l">Ticket médio</div><div class="v">${money(ps.length ? tot / ps.length : 0)}</div></div></div>
-      <div class="panel w12" style="padding:0;overflow:auto;max-height:calc(100vh - 330px)"><table class="tbl-data"><thead><tr><th>Data</th><th>Origem</th><th>Itens</th><th>Pessoas</th><th>Forma</th><th style="text-align:right">Total</th></tr></thead><tbody>
+      <div class="panel w12" style="padding:0;overflow:auto;max-height:calc(100vh - 330px)"><table class="tbl-data sales-tbl"><thead><tr><th>Data</th><th>Origem</th><th>Itens</th><th>Pessoas</th><th>Forma</th><th style="text-align:right">Total</th></tr></thead><tbody>
       ${ps.map((p) => `<tr><td>${new Date(p.ts).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td>${esc(p.label)}</td><td><small>${esc(p.items.map((l) => l.qty + "× " + l.name).join(", ")).slice(0, 90)}</small></td><td>${p.people}</td><td>${U.methodIcon[p.method]} ${U.methodName[p.method]}</td><td style="text-align:right;font-weight:700">${money(p.total)}</td></tr>`).join("")}
       </tbody></table></div>`;
     $("#csv").onclick = () => {
@@ -516,11 +525,20 @@ function render(fromStore) {
   if (!S) return;
   const ae = document.activeElement;
   if (fromStore && ae && ae.matches("#page input, #page select")) return; // não atrapalha quem digita
-  $$(".adm-nav [data-page]").forEach((b) => b.classList.toggle("on", b.dataset.page === page));
+  $$(".adm-nav [data-page], .more-sheet [data-page]").forEach((b) => b.classList.toggle("on", b.dataset.page === page));
+  $("#navMore").classList.toggle("on", page === "vendas" || page === "config");
+  $("#topTitle").textContent = TITLES[page] || "";
+  $("#topDot").className = "top-dot " + (Store.mode === "local" ? "local" : "on");
+  $("#topDot").title = U.modeBadge();
+  $("#modeSheet").textContent = U.modeBadge();
+  document.body.dataset.page = page;
   $("#mode").textContent = U.modeBadge();
   pages[page]();
 }
-$$(".adm-nav [data-page]").forEach((b) => (b.onclick = () => { page = b.dataset.page; location.hash = page; render(); }));
+const TITLES = { painel: "Painel", cozinha: "Cozinha", cardapio: "Cardápio", estoque: "Estoque", vendas: "Vendas", config: "Configurações" };
+$$(".adm-nav [data-page], .more-sheet [data-page]").forEach((b) => (b.onclick = () => { page = b.dataset.page; location.hash = page; $("#moreSheet").classList.add("hidden"); render(); $("#page").scrollTop = 0; window.scrollTo(0, 0); }));
+$("#navMore").onclick = () => $("#moreSheet").classList.toggle("hidden");
+$("#moreSheet").onclick = (e) => { if (e.target.id === "moreSheet") $("#moreSheet").classList.add("hidden"); };
 window.addEventListener("resize", () => page === "painel" && render());
 Store.subscribe((s) => { S = s; render(true); });
 setInterval(() => page === "painel" && render(), 60000);
